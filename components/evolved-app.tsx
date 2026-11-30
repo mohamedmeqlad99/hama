@@ -1,0 +1,141 @@
+"use client";
+
+import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { Language } from "@/lib/i18n";
+import { createTimerState, nextMode, pauseTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
+import { Check, ChevronRight, CirclePlus, Clock3, Focus, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, RotateCcw, Settings, SkipForward, Sun, Target, Trophy, Users, X } from "lucide-react";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+
+interface Task { id:string; title:string; priority:"low"|"medium"|"high"; category:string; done:boolean }
+interface Profile { id:string; username:string; display_name:string; avatar:string; bio:string; is_public:boolean }
+
+const durations: Record<TimerMode,number>={focus:25,shortBreak:5,longBreak:15};
+
+export default function EvolvedApp(){
+  const [lang,setLang]=useState<Language>(()=>typeof window!=="undefined"?(localStorage.getItem("hama.lang") as Language)||"ar":"ar");
+  const [theme,setTheme]=useState<"dark"|"light">(()=>typeof window!=="undefined"?(localStorage.getItem("hama.theme") as "dark"|"light")||"dark":"dark");
+  const [sessionUser,setSessionUser]=useState<{id:string,email?:string}|null>(null);
+  const [authReady,setAuthReady]=useState(()=>!supabase);
+  const [welcome,setWelcome]=useState(true);
+  const [authMode,setAuthMode]=useState<"signup"|"login">("signup");
+  const [active,setActive]=useState("home");
+  const [tasks,setTasks]=useState<Task[]>(()=>typeof window!=="undefined"&&localStorage.getItem("hama.tasks")?JSON.parse(localStorage.getItem("hama.tasks")!):[]);
+  const [timer,setTimer]=useState<TimerState>(()=>{if(typeof window!=="undefined"&&localStorage.getItem(STORAGE_KEY))return tickTimer(JSON.parse(localStorage.getItem(STORAGE_KEY)!));return createTimerState(1500)});
+  const [onboarding,setOnboarding]=useState(false);
+  const [mobileNav,setMobileNav]=useState(false);
+  const [username,setUsername]=useState("");
+  const [avatar,setAvatar]=useState("◉");
+  const [profile,setProfile]=useState<Profile|null>(null);
+
+  useEffect(()=>{
+    if(supabase){
+      supabase.auth.getSession().then(({data})=>{setSessionUser(data.session?.user?{id:data.session.user.id,email:data.session.user.email}:null);setAuthReady(true)});
+      const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setSessionUser(session?.user?{id:session.user.id,email:session.user.email}:null)});
+      return ()=>subscription.unsubscribe();
+    }
+  },[]);
+
+  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";localStorage.setItem("hama.lang",lang)},[lang]);
+  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem("hama.theme",theme)},[theme]);
+  useEffect(()=>{localStorage.setItem("hama.tasks",JSON.stringify(tasks))},[tasks]);
+  useEffect(()=>{localStorage.setItem(STORAGE_KEY,JSON.stringify(timer))},[timer]);
+  useEffect(()=>{if(timer.status!=="running")return;const id=setInterval(()=>setTimer(v=>tickTimer(v)),250);return()=>clearInterval(id)},[timer.status]);
+
+  const tr=(key:string)=> (translations as unknown as Record<string,string>)[`${lang}_${key}`]||key;
+  const translations= lang=== "ar"?{
+    ar_home:"الرئيسية",ar_focus:"التركيز",ar_world:"رحلتك",ar_tasks:"المهام",ar_groups:"المجموعات",ar_friends:"الأصدقاء",ar_profile:"الملف الشخصي",ar_settings:"الإعدادات",
+    ar_welcome:"ابنِ عالمك بالتركيز",ar_desc:"حوّل وقتك ومرونة تركيزك إلى رحلة متقدمة، مهام ذات معنى، ومجتمعات دراسية حية.",ar_signup:"إنشاء حساب",ar_login:"تسجيل الدخول",ar_continue:"متابعة",
+    ar_today:"اليوم",ar_start:"ابدأ التركيز",ar_pause:"إيقاف مؤقت",ar_resume:"استمرار",ar_quests:"المهام اليومية",ar_worldtitle:"عالمك النامي",ar_level:"المستوى",ar_xp:"خبرة",
+  }:{
+    en_home:"Home",en_focus:"Focus",en_world:"My Journey",en_tasks:"Tasks",en_groups:"Study Groups",en_friends:"Friends",en_profile:"Profile",en_settings:"Settings",
+    en_welcome:"Build a world through focus",en_desc:"Turn focused time into a living journey, meaningful tasks, and real accountability communities.",en_signup:"Create account",en_login:"Log in",en_continue:"Continue",
+    en_today:"Today",en_start:"Start focus",en_pause:"Pause",en_resume:"Resume",en_quests:"Daily quests",en_worldtitle:"Your growing world",en_level:"Level",en_xp:"XP",
+  };
+
+  useEffect(()=>{if(sessionUser){
+    supabase?.from("profiles").select("*").eq("id",sessionUser.id).maybeSingle().then(({data})=>{
+      setProfile(data as Profile|null); setOnboarding(!data?.username); setWelcome(false);
+    });
+  }},[sessionUser]);
+
+  if(!authReady)return <div className="boot"><div className="brand-mark large">هـ</div></div>;
+  if(welcome&&!sessionUser)return <Welcome lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onAuth={(mode)=>{setAuthMode(mode);setWelcome(false);setActive("auth")}} />;
+
+  if(active=== "auth")return <AuthView mode={authMode} lang={lang} setMode={setAuthMode} onBack={()=>setWelcome(true)} onSuccess={()=>{setActive("home");setWelcome(false)}} />;
+  if(onboarding)return <Onboarding lang={lang} username={username} setUsername={setUsername} avatar={avatar} setAvatar={setAvatar} onComplete={async()=>{
+    if(supabase&&sessionUser)await supabase.from("profiles").upsert({id:sessionUser.id,username:username||`explorer${Date.now().toString().slice(-4)}`,display_name:username,avatar,bio:"",is_public:true});
+    setProfile({id:sessionUser?.id||"local",username:username||"explorer",display_name:username||"Explorer",avatar,bio:"",is_public:true});setOnboarding(false);
+  }}/>
+
+  const nav=[{key:"home",icon:Home},{key:"focus",icon:Focus},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:Users},{key:"profile",icon:Trophy},{key:"settings",icon:Settings}];
+  const time=`${String(Math.floor(timer.remaining/60)).padStart(2,"0")}:${String(timer.remaining%60).padStart(2,"0")}`;
+  const level=1+Math.floor(tasks.filter(t=>t.done).length/3);
+
+  return <div className="evolved-shell">
+    <aside className={`evolved-sidebar ${mobileNav?"open":""}`}>
+      <button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button>
+      <div className="brand evolved-brand"><div className="brand-mark">هـ</div><span>Hama</span></div>
+      <nav>{nav.map(item=>{const Icon=item.icon;return <button key={item.key} className={active===item.key?"e-nav active":"e-nav"} onClick={()=>{setActive(item.key);setMobileNav(false)}}><Icon size={18}/><span>{tr(item.key==="world"?"world":item.key)}</span>{item.key==="groups"&&<b className="nav-badge">3</b>}</button>})}</nav>
+      <div className="sidebar-player"><div className="mini-avatar">{profile?.avatar||avatar}</div><div><strong>{profile?.display_name||profile?.username||"مسافر"}</strong><small>{tr("level")} {level}</small></div><button onClick={()=>supabase?.auth.signOut()}><LogOut size={16}/></button></div>
+    </aside>
+    <main className="evolved-main">
+      <header className="e-header"><button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div><p>{tr("today")}</p><h1>{active=== "world"?tr("worldtitle"):tr(active)}</h1></div><div className="header-tools"><button onClick={()=>setLang(lang=== "ar"?"en":"ar")}><Languages size={17}/>{lang=== "ar"?"EN":"ع"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")}>{theme=== "dark"?<Sun size={18}/>:<Moon size={18}/>}</button></div></header>
+      {active=== "home"&&<HomeView lang={lang} tr={tr} timer={timer} setTimer={setTimer} time={time} tasks={tasks} setTasks={setTasks} setActive={setActive}/>}
+      {active=== "world"&&<WorldView lang={lang} level={level} totalMinutes={tasks.filter(t=>t.done).length*25}/>}
+      {active=== "tasks"&&<TasksView tasks={tasks} setTasks={setTasks} lang={lang}/>}
+      {active=== "groups"&&<GroupsView lang={lang}/>}
+      {active=== "friends"&&<FriendsView lang={lang}/>}
+      {active=== "profile"&&<ProfileView lang={lang} profile={profile}/>}
+      {active=== "focus"&&<FocusView lang={lang} timer={timer} setTimer={setTimer} time={time}/>}
+      {active=== "settings"&&<SettingsView lang={lang} setLang={setLang} theme={theme} setTheme={setTheme}/>}
+    </main>
+  </div>
+}
+
+function Welcome({lang,setLang,theme,setTheme,onAuth}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;onAuth:(m:"signup"|"login")=>void}){
+ const ar=lang=== "ar";
+ return <main className="welcome"><div className="welcome-tools"><button onClick={()=>setLang(ar?"en":"ar")}><Languages size={16}/>{ar?"English":"العربية"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")}>{theme=== "dark"?<Sun size={17}/>:<Moon size={17}/>}</button></div><section className="welcome-copy"><div className="welcome-brand"><div className="brand-mark large">هـ</div><strong>Hama | هَمّة</strong></div><p className="welcome-kicker">{ar?"رحلتك تبدأ بخطوة":"Your journey starts with one step"}</p><h1>{ar?"ابنِ عالمك بالتركيز":"Build a world through focus"}</h1><p className="welcome-desc">{ar?"حوّل وقت تركيزك إلى رحلة مرئية، مهام ذات معنى، ومجتمع يساندك.":"Turn focused time into a living world, meaningful tasks, and a community that keeps you accountable."}</p><div className="welcome-actions"><button className="primary-cta" onClick={()=>onAuth("signup")}>{ar?"إنشاء حساب":"Create account"}<ChevronRight size={18}/></button><button className="secondary-cta" onClick={()=>onAuth("login")}>{ar?"تسجيل الدخول":"Log in"}</button></div></section><section className="world-preview"><div className="sun-orb"/><div className="preview-skyline"><i/><i/><i/><i/><i/></div><div className="preview-land"><div className="campfire"><b/><span/></div><div className="preview-path"/><div className="preview-tree t1"/><div className="preview-tree t2"/><div className="preview-house"><i/><b/></div></div><div className="preview-level"><span>{ar?"المستوى 1":"Level 1"}</span><div><i/></div></div></section></main>
+}
+
+function AuthView({mode,lang,setMode,onBack,onSuccess}:{mode:"signup"|"login";lang:Language;setMode:(m:"signup"|"login")=>void;onBack:()=>void;onSuccess:()=>void}){
+ const ar=lang=== "ar"; const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [username,setUsername]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");if(!supabase){onSuccess();return}if(mode=== "signup"){
+  if(username.trim().length<3){setError(ar?"اسم المستخدم قصير":"Username must be at least 3 characters");setBusy(false);return}
+  const {error}=await supabase.auth.signUp({email,password,options:{data:{username},emailRedirectTo:window.location.origin}});if(error)setError(error.message);else onSuccess();
+ }else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message);else onSuccess()}setBusy(false)};
+ return <main className="auth-screen"><button className="auth-back" onClick={onBack}>← {ar?"العودة":"Back"}</button><form className="auth-card" onSubmit={submit}><div className="brand evolved-brand"><div className="brand-mark">هـ</div><strong>Hama | هَمّة</strong></div><p className="auth-kicker">{mode=== "signup"?(ar?"ابدأ رحلتك":"Create your journey"):(ar?"مرحباً بعودتك":"Welcome back")}</p><h1>{mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in")}</h1>{mode=== "signup"&&<label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g,""))} placeholder="hamafocus" minLength={3} required/></label>}<label>{ar?"البريد الإلكتروني":"Email"}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>{ar?"كلمة المرور":"Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} required/></label>{error&&<p className="auth-error">{error}</p>}<button className="primary-cta auth-submit" disabled={busy}>{busy?(ar?"جارٍ التحميل…":"Loading…"):(mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in"))}</button><button type="button" className="auth-switch" onClick={()=>setMode(mode=== "signup"?"login":"signup")}>{mode=== "signup"?(ar?"لديك حساب؟ تسجيل الدخول":"Already have an account? Log in"):(ar?"مستخدم جديد؟ إنشاء حساب":"New here? Create account")}</button></form></main>
+}
+
+function Onboarding({lang,username,setUsername,avatar,setAvatar,onComplete}:{lang:Language;username:string;setUsername:(v:string)=>void;avatar:string;setAvatar:(v:string)=>void;onComplete:()=>void}){
+ const ar=lang=== "ar";
+ return <main className="onboarding"><div className="onboarding-card"><p className="auth-kicker">{ar?"خطوة أخيرة":"One final step"}</p><h1>{ar?"عرفنا بك":"Meet your character"}</h1><div className="avatar-picker">{["◉","◆","▲","✦","●","■"].map(item=> <button key={item} className={avatar===item?"selected":""} onClick={()=>setAvatar(item)}>{item}</button>)}</div><label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g,""))} placeholder="hamafocus"/></label><p className="onboarding-note">{ar?"رحلتك تبدأ عند أول جلسة تركيز.":"Your journey begins with your first focus session."}</p><button className="primary-cta auth-submit" onClick={onComplete}>{ar?"دخول إلى عالمي":"Enter my world"}<ChevronRight size={18}/></button></div></main>
+}
+
+function HomeView({lang,tr,timer,setTimer,time,tasks,setTasks,setActive}:{lang:Language;tr:(k:string)=>string;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string;tasks:Task[];setTasks:Dispatch<SetStateAction<Task[]>>;setActive:(v:string)=>void}){
+ const ar=lang=== "ar";const [quick,setQuick]=useState("");const completed=tasks.filter(t=>t.done).length;
+ const add=()=>{if(!quick.trim())return;setTasks((v:Task[])=>[{id:crypto.randomUUID(),title:quick.trim(),priority:"medium",category:"work",done:false},...v]);setQuick("")};
+ const chart=[{name:ar?"س":"M",v:45},{name:ar?"ح":"T",v:75},{name:ar?"ن":"W",v:55},{name:ar?"ث":"T",v:110},{name:ar?"ج":"F",v:85},{name:ar?"س":"S",v:130},{name:ar?"أ":"S",v:95}];
+ return <div className="e-dashboard"><section className="main-hero"><div className="focus-panel"><div className="focus-mode-label"><span/><b>{ar?"جلسة تركيز":"Focus session"}</b></div><button className="game-timer" onClick={()=>setTimer((v:TimerState)=>v.status=== "running"?pauseTimer(v):startTimer(v))}><span>{time}</span><small>{timer.status=== "running"?(ar?"إيقاف":"Pause"):(ar?"ابدأ التركيز":"Start focus")}</small></button><div className="focus-actions"><button onClick={()=>setTimer(createTimerState(durations[timer.mode]*60))}><RotateCcw size={16}/></button><button onClick={()=>setTimer((v:TimerState)=>nextMode(v,durations))}><SkipForward size={16}/></button></div></div><WorldMini lang={lang} /></section>
+ <section className="quest-grid"><div className="e-panel quests"><div className="panel-title"><div><p>{tr("today")}</p><h2>{tr("quests")}</h2></div><span>2/4</span></div><Quest label={ar?"ركّز لمدة 60 دقيقة":"Focus for 60 minutes"} value={42} max={60} xp={120}/><Quest label={ar?"أنجز مهمتين":"Complete 2 tasks"} value={completed} max={2} xp={80}/><Quest label={ar?"حضُر غرفة دراسة":"Join a study room"} value={1} max={1} xp={60}/></div>
+ <div className="e-panel activity"><div className="panel-title"><div><p>{tr("today")}</p><h2>{ar?"نشاطك":"Your activity"}</h2></div><b>+240 XP</b></div><div className="activity-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={chart}><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill:"var(--muted)"}}/><Tooltip/><Bar dataKey="v" fill="var(--accent)" radius={[7,7,2,2]}/></BarChart></ResponsiveContainer></div></div></section>
+ <section className="e-panel task-strip"><div className="panel-title"><h2>{ar?"المهام القريبة":"Next tasks"}</h2><button onClick={()=>setActive("tasks")}>{ar?"عرض الكل":"View all"}</button></div><div className="quick-task"><CirclePlus size={17}/><input value={quick} onChange={e=>setQuick(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")add()}} placeholder={ar?"أضف مهمة جديدة…":"Add a new task…"}/><button onClick={add}>↵</button></div>{tasks.length===0?<p className="muted-center">{ar?"لا مهام معلقة":"No pending tasks"}</p>:tasks.slice(0,4).map(task=><div className="new-task-row" key={task.id}><button onClick={()=>setTasks((v:Task[])=>v.map(t=>t.id===task.id?{...t,done:!t.done}:t))} className={task.done?"done":""}>{task.done&&<Check size={12}/>}</button><span className={task.done?"task-done":""}>{task.title}</span><small>{task.priority}</small></div>)}</section></div>
+}
+
+function WorldMini({lang}:{lang:Language}){const ar=lang=== "ar";return <div className="world-mini"><div className="world-head"><div><p>{ar?"رحلتك":"Your journey"}</p><h3>{ar?"المخيم الأول":"The First Camp"}</h3></div><span>Lv. 1</span></div><div className="mini-island"><div className="island-glow"/><div className="house"><i/><b/></div><div className="path"><i/><i/><i/></div><div className="tree a"/><div className="tree b"/><div className="camp"><i/></div></div></div>}
+function Quest({label,value,max,xp}:{label:string;value:number;max:number;xp:number}){return <div className="quest"><div className="quest-icon"><Target size={16}/></div><div><strong>{label}</strong><div className="quest-progress"><i style={{width:`${Math.min(100,value/max*100)}%`}}/></div></div><b>+{xp} XP</b></div>}
+
+function WorldView({lang,level,totalMinutes}:{lang:Language;level:number;totalMinutes:number}){const ar=lang=== "ar";const stage=level<3?0:level<6?1:level<10?2:3;const names=ar?["المخيم","المستوطنة","القرية","المدينة"]:["Camp","Settlement","Village","City"];return <div className="journey-page"><div className="journey-header"><div><p>{ar?"رحلة همّتك":"Your Journey"}</p><h1>{names[stage]}</h1></div><div className="journey-level"><small>LV</small><strong>{level}</strong></div></div><div className="big-world"><div className="world-cloud c1"/><div className="world-cloud c2"/><div className="world-mountain m1"/><div className="world-mountain m2"/><div className="world-ground"><div className="large-path"/><div className="large-house"><i/><b/></div><div className="large-library"><i/><b/></div>{stage>1&&<div className="landmark"><i/></div>}<div className="world-tree wt1"/><div className="world-tree wt2"/><div className="world-tree wt3"/><div className="world-camp"><i/></div></div><div className="world-status"><Trophy size={16}/><span>{totalMinutes} {ar?"دقيقة مكتسبة":"focused minutes"}</span></div></div><div className="milestones"><h3>{ar?"محطات الرحلة":"Journey milestones"}</h3>{[0,5,20,50,100].map((n,i)=><div className={totalMinutes>=n*60?"milestone unlocked":"milestone"} key={n}><span>{i+1}</span><div><strong>{ar?["المخيم الأول","مدرسة صغيرة","القرية","المكتبة","المدينة"][i]:["First Camp","Small School","Village","Library","City"][i]}</strong><small>{n} {ar?"ساعة تركيز":"focus hours"}</small></div>{totalMinutes>=n*60?<Check size={16}/>:<LockKeyhole size={14}/>}</div>)}</div></div>}
+
+function TasksView({tasks,setTasks,lang}:{tasks:Task[];setTasks:Dispatch<SetStateAction<Task[]>>;lang:Language}){const ar=lang=== "ar";const [title,setTitle]=useState("");const add=()=>{if(!title.trim())return;setTasks((v:Task[])=>[{id:crypto.randomUUID(),title:title.trim(),priority:"medium",category:"work",done:false},...v]);setTitle("")};return <div className="content-page"><div className="content-head"><div><p>{ar?"خطط ليومك":"Plan your day"}</p><h1>{ar?"المهام":"Tasks"}</h1></div><div className="task-add"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder={ar?"مهمة جديدة":"New task"}/><button onClick={add}><CirclePlus size={18}/></button></div></div><div className="e-panel full-task-list">{tasks.length?tasks.map(task=><div className="new-task-row" key={task.id}><button onClick={()=>setTasks((v:Task[])=>v.map(t=>t.id===task.id?{...t,done:!t.done}:t))} className={task.done?"done":""}>{task.done&&<Check size={12}/>}</button><span className={task.done?"task-done":""}>{task.title}</span><b>{task.priority}</b></div>):<div className="empty-content"><Check size={30}/><h3>{ar?"لا توجد مهام بعد":"No tasks yet"}</h3></div>}</div></div>}
+
+function GroupsView({lang}:{lang:Language}){const ar=lang=== "ar";const [joined,setJoined]=useState<string[]>([]);const groups=[{id:"1",name:ar?"بزوغ الفجر":"Deep Morning",category:ar?"تركيز عميق":"Deep work",members:842,live:18},{id:"2",name:ar?"طلاب الجامعات":"University Club",category:ar?"دراسة":"Study",members:1260,live:43},{id:"3",name:ar?"مكتبة الهدوء":"Quiet Library",category:ar?"قراءة":"Reading",members:531,live:9}];return <div className="content-page"><div className="content-head"><div><p>{ar?"اعمل بجوار الآخرين":"Work beside others"}</p><h1>{ar?"مجموعات التركيز":"Study groups"}</h1></div><button className="primary-cta small">+ {ar?"إنشاء مجموعة":"Create group"}</button></div><div className="group-grid">{groups.map(g=><article className="group-card" key={g.id}><div className="group-art"><Users/><b>{g.live} {ar?"يعملون":"focusing"}</b></div><p>{g.category}</p><h3>{g.name}</h3><div className="group-meta"><span><Users size={14}/>{g.members}</span><span><Clock3 size={14}/> 124h</span></div><button className={joined.includes(g.id)?"joined":"join"} onClick={()=>setJoined(v=>v.includes(g.id)?v.filter(x=>x!==g.id):[...v,g.id])}>{joined.includes(g.id)?(ar?"انضممت":"Joined"):(ar?"انضمام":"Join")}</button></article>)}</div></div>}
+
+function FriendsView({lang}:{lang:Language}){const ar=lang=== "ar";return <div className="content-page"><div className="content-head"><div><p>{ar?"المنحى المشترك":"Shared momentum"}</p><h1>{ar?"الأصدقاء":"Friends"}</h1></div></div><div className="friend-grid"><div className="e-panel friend-card"><div className="friend-avatar">ن</div><div><h3>Nora</h3><p>Lv. 8 · 42h</p></div><button>{ar?"متابعة":"Follow"}</button></div><div className="e-panel friend-card"><div className="friend-avatar blue">ع</div><div><h3>Omar</h3><p>Lv. 6 · 31h</p></div><button>{ar?"متابعة":"Follow"}</button></div></div></div>}
+
+function ProfileView({lang,profile}:{lang:Language;profile:Profile|null}){const ar=lang=== "ar";return <div className="profile-page"><div className="profile-hero"><div className="profile-avatar">{profile?.avatar||"◉"}<span>1</span></div><div><p>{ar?"مسافر":"Explorer"}</p><h1>{profile?.display_name||profile?.username|| (ar?"مستخدم هَمّة":"Hama user")}</h1><span>@{profile?.username||"explorer"}</span></div></div><div className="profile-stats"><Stat label={ar?"ساعات التركيز":"Focus hours"} value="0"/><Stat label={ar?"الجلسات":"Sessions"} value="0"/><Stat label={ar?"سلسلة الأيام":"Streak"} value="0"/><Stat label={ar?"المهام":"Tasks"} value="0"/></div><div className="profile-world"><WorldMini lang={lang}/></div></div>}
+function Stat({label,value}:{label:string;value:string}){return <div><small>{label}</small><strong>{value}</strong></div>}
+
+function SettingsView({lang,setLang,theme,setTheme}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void}){const ar=lang=== "ar";return <div className="content-page"><div className="content-head"><div><p>Hama</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></div><div className="settings-list"><div className="e-panel setting"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="segmented"><button className={lang=== "ar"?"selected":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"selected":""} onClick={()=>setLang("en")}>English</button></div></div><div className="e-panel setting"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="segmented"><button className={theme=== "dark"?"selected":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"selected":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></div></div></div>}
+
+function FocusView({lang,timer,setTimer,time}:{lang:Language;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string}){const ar=lang=== "ar";return <div className="focus-page"><div className="focus-orb"><span>{time}</span><small>{timer.status=== "running"?(ar?"أنت تعمل الآن":"You are in flow"):(ar?"جاهز":"Ready")}</small></div><div className="focus-page-actions"><button onClick={()=>setTimer((v:TimerState)=>v.status=== "running"?pauseTimer(v):startTimer(v))}>{timer.status=== "running"?(ar?"إيقاف":"Pause"):(ar?"بدء":"Start")}</button><button onClick={()=>setTimer((v:TimerState)=>nextMode(v,durations))}><SkipForward/></button></div></div>}
