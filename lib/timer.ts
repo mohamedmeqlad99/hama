@@ -7,13 +7,17 @@ export interface TimerState {
   remaining: number;
   endsAt: number | null;
   completedFocusSessions: number;
+  /** Server focus_sessions id for the current focus run, when signed in. */
+  sessionId?: string | null;
+  /** Set once a completed focus run has been recorded, so reloads don't record it again. */
+  recorded?: boolean;
 }
 
 export const STORAGE_KEY = "hama.timer.v1";
 export const durationFor = (mode: TimerMode, durations: Record<TimerMode, number>) => durations[mode] * 60;
 
 export function createTimerState(durationSeconds: number): TimerState {
-  return { mode: "focus", status: "idle", duration: durationSeconds, remaining: durationSeconds, endsAt: null, completedFocusSessions: 0 };
+  return { mode: "focus", status: "idle", duration: durationSeconds, remaining: durationSeconds, endsAt: null, completedFocusSessions: 0, sessionId: null, recorded: false };
 }
 
 export function tickTimer(state: TimerState, now = Date.now()): TimerState {
@@ -24,6 +28,7 @@ export function tickTimer(state: TimerState, now = Date.now()): TimerState {
 
 export function startTimer(state: TimerState, now = Date.now()): TimerState {
   if (state.status === "running") return state;
+  if (state.status === "completed") return { ...state, status: "running", remaining: state.duration, endsAt: now + state.duration * 1000, sessionId: null, recorded: false };
   const remaining = state.remaining > 0 ? state.remaining : state.duration;
   return { ...state, status: "running", remaining, endsAt: now + remaining * 1000 };
 }
@@ -39,5 +44,17 @@ export function nextMode(state: TimerState, durations: Record<TimerMode, number>
     ? (focusCompleted > 0 && focusCompleted % 4 === 0 ? "longBreak" : "shortBreak")
     : "focus";
   const duration = durationFor(mode, durations);
-  return { ...state, mode, status: "idle", duration, remaining: duration, endsAt: null, completedFocusSessions: focusCompleted };
+  return { ...state, mode, status: "idle", duration, remaining: duration, endsAt: null, completedFocusSessions: focusCompleted, sessionId: null, recorded: false };
+}
+
+/** True when a finished focus run still needs its completion recorded (once). */
+export const needsCompletionRecord = (state: TimerState) => state.status === "completed" && state.mode === "focus" && !state.recorded;
+
+/** A fresh focus run is starting (not a resume), so a server session should be opened. */
+export const isFreshFocusStart = (state: TimerState) => state.mode === "focus" && (state.status === "completed" || (state.status === "idle" && state.remaining === state.duration));
+
+/** Resets the current mode to its full duration, keeping the mode and the long-break counter. */
+export function resetTimer(state: TimerState, durations: Record<TimerMode, number>): TimerState {
+  const duration = durationFor(state.mode, durations);
+  return { ...createTimerState(duration), mode: state.mode, completedFocusSessions: state.completedFocusSessions };
 }
