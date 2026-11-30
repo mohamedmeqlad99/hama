@@ -81,6 +81,10 @@ do $$ begin
   else
     raise notice 'storage schema not found: avatar bucket and policies skipped';
   end if;
+exception when insufficient_privilege then
+  -- Some projects don't let the SQL editor role manage storage policies.
+  -- Don't abort the whole migration; create the bucket/policies in the dashboard instead.
+  raise warning 'avatar storage setup skipped (%). Create a public "avatars" bucket and owner-folder policies in Storage.', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------------------
