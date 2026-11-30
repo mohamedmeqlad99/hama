@@ -1,5 +1,5 @@
-import HamaApp from "@/components/hama-app";
+import EvolvedApp from "@/components/evolved-app";
 
 export default function Home() {
-  return <HamaApp />;
+  return <EvolvedApp />;
 }
