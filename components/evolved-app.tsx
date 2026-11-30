@@ -1,6 +1,6 @@
 "use client";
 
-import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { createTimerState, nextMode, pauseTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
@@ -27,6 +27,7 @@ export default function EvolvedApp(){
   const [username,setUsername]=useState("");
   const [avatar,setAvatar]=useState("◉");
   const [profile,setProfile]=useState<Profile|null>(null);
+  const [sessions,setSessions]=useState<{id:string;duration:number;date:string}[]>(()=>typeof window!=="undefined"&&localStorage.getItem("hama.sessions")?JSON.parse(localStorage.getItem("hama.sessions")!):[]);
 
   useEffect(()=>{
     if(supabase){
@@ -40,7 +41,20 @@ export default function EvolvedApp(){
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem("hama.theme",theme)},[theme]);
   useEffect(()=>{localStorage.setItem("hama.tasks",JSON.stringify(tasks))},[tasks]);
   useEffect(()=>{localStorage.setItem(STORAGE_KEY,JSON.stringify(timer))},[timer]);
+  const recordedCompletion=useRef(false);
   useEffect(()=>{if(timer.status!=="running")return;const id=setInterval(()=>setTimer(v=>tickTimer(v)),250);return()=>clearInterval(id)},[timer.status]);
+  useEffect(()=>{
+    if(timer.status!=="completed"||timer.mode!=="focus"||recordedCompletion.current)return;
+    recordedCompletion.current=true;
+    const session={id:crypto.randomUUID(),duration:durations.focus,date:new Date().toISOString()};
+    setSessions(v=>[session,...v]);
+    const client=supabase;
+    if(client&&sessionUser){
+      void client.from("focus_sessions").insert({user_id:sessionUser.id,session_type:"focus",duration_seconds:session.duration*60,status:"completed",started_at:new Date(Date.now()-session.duration*60000).toISOString(),ended_at:session.date}).select("id").single().then(({data})=>{if(data)void client.rpc("award_focus_xp",{p_session_id:data.id})});
+    }
+  },[timer.status,timer.mode,sessionUser]);
+  useEffect(()=>{if(timer.status!=="completed")recordedCompletion.current=false},[timer.status,timer.mode]);
+  useEffect(()=>{localStorage.setItem("hama.sessions",JSON.stringify(sessions))},[sessions]);
 
   const tr=(key:string)=> (translations as unknown as Record<string,string>)[`${lang}_${key}`]||key;
   const translations= lang=== "ar"?{
@@ -70,7 +84,8 @@ export default function EvolvedApp(){
 
   const nav=[{key:"home",icon:Home},{key:"focus",icon:Focus},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:Users},{key:"profile",icon:Trophy},{key:"settings",icon:Settings}];
   const time=`${String(Math.floor(timer.remaining/60)).padStart(2,"0")}:${String(timer.remaining%60).padStart(2,"0")}`;
-  const level=1+Math.floor(tasks.filter(t=>t.done).length/3);
+  const focusMinutes=sessions.reduce((sum,session)=>sum+session.duration,0);
+  const level=1+Math.floor(focusMinutes/120);
 
   return <div className="evolved-shell">
     <aside className={`evolved-sidebar ${mobileNav?"open":""}`}>
@@ -82,11 +97,12 @@ export default function EvolvedApp(){
     <main className="evolved-main">
       <header className="e-header"><button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div><p>{tr("today")}</p><h1>{active=== "world"?tr("worldtitle"):tr(active)}</h1></div><div className="header-tools"><button onClick={()=>setLang(lang=== "ar"?"en":"ar")}><Languages size={17}/>{lang=== "ar"?"EN":"ع"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")}>{theme=== "dark"?<Sun size={18}/>:<Moon size={18}/>}</button></div></header>
       {active=== "home"&&<HomeView lang={lang} tr={tr} timer={timer} setTimer={setTimer} time={time} tasks={tasks} setTasks={setTasks} setActive={setActive}/>}
-      {active=== "world"&&<WorldView lang={lang} level={level} totalMinutes={tasks.filter(t=>t.done).length*25}/>}
+      {active=== "world"&&<WorldView lang={lang} level={level} totalMinutes={focusMinutes}/>}
+
       {active=== "tasks"&&<TasksView tasks={tasks} setTasks={setTasks} lang={lang}/>}
       {active=== "groups"&&<GroupsView lang={lang}/>}
       {active=== "friends"&&<FriendsView lang={lang}/>}
-      {active=== "profile"&&<ProfileView lang={lang} profile={profile}/>}
+      {active=== "profile"&&<ProfileView lang={lang} profile={profile} sessions={sessions} completedTasks={tasks.filter(t=>t.done).length}/>}
       {active=== "focus"&&<FocusView lang={lang} timer={timer} setTimer={setTimer} time={time}/>}
       {active=== "settings"&&<SettingsView lang={lang} setLang={setLang} theme={theme} setTheme={setTheme}/>}
     </main>
@@ -146,7 +162,7 @@ function RoomView({lang,name,onLeave}:{lang:Language;name:string;onLeave:()=>voi
 
 function FriendsView({lang}:{lang:Language}){const ar=lang=== "ar";return <div className="content-page"><div className="content-head"><div><p>{ar?"المنحى المشترك":"Shared momentum"}</p><h1>{ar?"الأصدقاء":"Friends"}</h1></div></div><div className="friend-grid"><div className="e-panel friend-card"><div className="friend-avatar">ن</div><div><h3>Nora</h3><p>Lv. 8 · 42h</p></div><button>{ar?"متابعة":"Follow"}</button></div><div className="e-panel friend-card"><div className="friend-avatar blue">ع</div><div><h3>Omar</h3><p>Lv. 6 · 31h</p></div><button>{ar?"متابعة":"Follow"}</button></div></div></div>}
 
-function ProfileView({lang,profile}:{lang:Language;profile:Profile|null}){const ar=lang=== "ar";return <div className="profile-page"><div className="profile-hero"><div className="profile-avatar">{profile?.avatar||"◉"}<span>1</span></div><div><p>{ar?"مسافر":"Explorer"}</p><h1>{profile?.display_name||profile?.username|| (ar?"مستخدم هَمّة":"Hama user")}</h1><span>@{profile?.username||"explorer"}</span></div></div><div className="profile-stats"><Stat label={ar?"ساعات التركيز":"Focus hours"} value="0"/><Stat label={ar?"الجلسات":"Sessions"} value="0"/><Stat label={ar?"سلسلة الأيام":"Streak"} value="0"/><Stat label={ar?"المهام":"Tasks"} value="0"/></div><div className="profile-world"><WorldMini lang={lang}/></div></div>}
+function ProfileView({lang,profile,sessions,completedTasks}:{lang:Language;profile:Profile|null;sessions:{id:string;duration:number;date:string}[];completedTasks:number}){const ar=lang=== "ar";const focusHours=Math.floor(sessions.reduce((sum,session)=>sum+session.duration,0)/60);return <div className="profile-page"><div className="profile-hero"><div className="profile-avatar">{profile?.avatar||"◉"}<span>1</span></div><div><p>{ar?"مسافر":"Explorer"}</p><h1>{profile?.display_name||profile?.username|| (ar?"مستخدم هَمّة":"Hama user")}</h1><span>@{profile?.username||"explorer"}</span></div></div><div className="profile-stats"><Stat label={ar?"ساعات التركيز":"Focus hours"} value={String(focusHours)}/><Stat label={ar?"الجلسات":"Sessions"} value={String(sessions.length)}/><Stat label={ar?"سلسلة الأيام":"Streak"} value="0"/><Stat label={ar?"المهام":"Tasks"} value={String(completedTasks)}/></div><div className="profile-world"><WorldMini lang={lang}/></div></div>}
 function Stat({label,value}:{label:string;value:string}){return <div><small>{label}</small><strong>{value}</strong></div>}
 
 function SettingsView({lang,setLang,theme,setTheme}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void}){const ar=lang=== "ar";return <div className="content-page"><div className="content-head"><div><p>Hama</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></div><div className="settings-list"><div className="e-panel setting"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="segmented"><button className={lang=== "ar"?"selected":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"selected":""} onClick={()=>setLang("en")}>English</button></div></div><div className="e-panel setting"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="segmented"><button className={theme=== "dark"?"selected":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"selected":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></div></div></div>}
