@@ -116,8 +116,10 @@ function Welcome({lang,setLang,theme,setTheme,onAuth}:{lang:Language;setLang:(v:
 
 function AuthView({mode,lang,setMode,onBack,onSuccess}:{mode:"signup"|"login";lang:Language;setMode:(m:"signup"|"login")=>void;onBack:()=>void;onSuccess:()=>void}){
  const ar=lang=== "ar"; const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [username,setUsername]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);
- const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");if(!supabase){onSuccess();return}if(mode=== "signup"){
-  if(username.trim().length<3){setError(ar?"اسم المستخدم قصير":"Username must be at least 3 characters");setBusy(false);return}
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError(""); if(!supabase){onSuccess();setBusy(false);return}if(mode=== "signup"){  if(username.trim().length<3){setError(ar?"اسم المستخدم قصير":"Username must be at least 3 characters");setBusy(false);return}
+  const {data:available,error:availabilityError}=await supabase.rpc("is_username_available",{candidate:username.trim()});
+  if(availabilityError){setError(availabilityError.message);setBusy(false);return}
+  if(available===false){setError(ar?"اسم المستخدم مستخدم بالفعل":"Username is already taken");setBusy(false);return}
   const {error}=await supabase.auth.signUp({email,password,options:{data:{username},emailRedirectTo:window.location.origin}});if(error)setError(error.message);else onSuccess();
  }else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message);else onSuccess()}setBusy(false)};
  const resetPassword=async()=>{if(!supabase||!email){setError(ar?"أدخل البريد الإلكتروني أولاً":"Enter your email first");return}setBusy(true);const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});setError(error?.message||(ar?"تم إرسال رابط إعادة التعيين":"Password reset link sent"));setBusy(false)};
