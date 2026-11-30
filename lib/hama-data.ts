@@ -5,10 +5,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { levelForXp, SessionRecord, stageForMinutes, Stats } from "./progress";
 
 export interface Task { id: string; title: string; priority: "low" | "medium" | "high"; done: boolean; completedAt: string | null }
-export interface PublicProfile { id: string; username: string; display_name: string | null; avatar: string; bio: string; is_following: boolean }
 export interface GroupSummary { id: string; name: string; description: string; category: string; is_public: boolean; member_count: number; focusing_count: number; is_member: boolean; is_owner: boolean }
 export type RoomStatus = "idle" | "focusing" | "break" | "offline";
-export interface RoomMember { user_id: string; username: string | null; display_name: string | null; avatar: string | null; role: string; status: RoomStatus }
+export interface RoomMember { user_id: string; username: string | null; display_name: string | null; avatar: string | null; avatar_path: string | null; role: string; status: RoomStatus }
 export interface RoomMessage { id: string; user_id: string; body: string; created_at: string }
 
 const HISTORY_LIMIT = 500;
@@ -32,16 +31,16 @@ export async function fetchStats(client: SupabaseClient, userId: string): Promis
   };
 }
 
-export async function startFocusSession(client: SupabaseClient, plannedSeconds: number): Promise<string> {
-  const { data, error } = await client.rpc("start_focus_session", { p_planned_seconds: plannedSeconds });
+export async function startFocusSession(client: SupabaseClient, plannedSeconds: number, taskId: string | null = null): Promise<string> {
+  const { data, error } = await client.rpc("start_focus_session", { p_planned_seconds: plannedSeconds, p_task_id: taskId });
   if (error) throw error;
   return data as string;
 }
 
-export async function completeFocusSession(client: SupabaseClient, sessionId: string): Promise<{ xp: number }> {
+export async function completeFocusSession(client: SupabaseClient, sessionId: string): Promise<Record<string, unknown>> {
   const { data, error } = await client.rpc("complete_focus_session", { p_session_id: sessionId });
   if (error) throw error;
-  return { xp: Number((data as { xp?: number })?.xp || 0) };
+  return (data || {}) as Record<string, unknown>;
 }
 
 const toTask = (row: { id: string; title: string; priority: Task["priority"]; completed: boolean; completed_at: string | null }): Task =>
@@ -114,21 +113,10 @@ export async function setRoomPresence(client: SupabaseClient, userId: string, gr
   if (error) throw error;
 }
 
-export async function searchProfiles(client: SupabaseClient, query: string): Promise<PublicProfile[]> {
-  const { data, error } = await client.rpc("search_profiles", { p_query: query });
-  if (error) throw error;
-  return (data || []) as PublicProfile[];
-}
 
-export async function listFollowing(client: SupabaseClient): Promise<PublicProfile[]> {
-  const { data, error } = await client.rpc("list_following");
-  if (error) throw error;
-  return (data || []) as PublicProfile[];
-}
 
-export async function setFollowing(client: SupabaseClient, userId: string, targetId: string, follow: boolean) {
-  const { error } = follow
-    ? await client.from("follows").insert({ follower_id: userId, following_id: targetId })
-    : await client.from("follows").delete().eq("follower_id", userId).eq("following_id", targetId);
+
+export async function cancelFocusSession(client: SupabaseClient, sessionId: string) {
+  const { error } = await client.rpc("cancel_focus_session", { p_session_id: sessionId });
   if (error) throw error;
 }
