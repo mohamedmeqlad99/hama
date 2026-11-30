@@ -10,7 +10,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 interface Task { id:string; title:string; priority:"low"|"medium"|"high"; category:string; done:boolean }
 interface Profile { id:string; username:string; display_name:string; avatar:string; bio:string; is_public:boolean }
 
-const durations: Record<TimerMode,number>={focus:25,shortBreak:5,longBreak:15};
+const defaultDurations: Record<TimerMode,number>={focus:25,shortBreak:5,longBreak:15};
 
 export default function EvolvedApp(){
   const [lang,setLang]=useState<Language>(()=>typeof window!=="undefined"?(localStorage.getItem("hama.lang") as Language)||"ar":"ar");
@@ -21,13 +21,15 @@ export default function EvolvedApp(){
   const [authMode,setAuthMode]=useState<"signup"|"login">("signup");
   const [active,setActive]=useState("home");
   const [tasks,setTasks]=useState<Task[]>(()=>typeof window!=="undefined"&&localStorage.getItem("hama.tasks")?JSON.parse(localStorage.getItem("hama.tasks")!):[]);
-  const [timer,setTimer]=useState<TimerState>(()=>{if(typeof window!=="undefined"&&localStorage.getItem(STORAGE_KEY))return tickTimer(JSON.parse(localStorage.getItem(STORAGE_KEY)!));return createTimerState(1500)});
+  const [durations,setDurations]=useState<Record<TimerMode,number>>(()=>typeof window!=="undefined"&&localStorage.getItem("hama.durations")?JSON.parse(localStorage.getItem("hama.durations")!):defaultDurations);
+  const [timer,setTimer]=useState<TimerState>(()=>{if(typeof window!=="undefined"&&localStorage.getItem(STORAGE_KEY))return tickTimer(JSON.parse(localStorage.getItem(STORAGE_KEY)!));if(typeof window!=="undefined"&&localStorage.getItem("hama.durations")){const saved=JSON.parse(localStorage.getItem("hama.durations")!) as Record<TimerMode,number>;return createTimerState(saved.focus*60)}return createTimerState(defaultDurations.focus*60)});
   const [onboarding,setOnboarding]=useState(false);
   const [mobileNav,setMobileNav]=useState(false);
   const [username,setUsername]=useState("");
   const [avatar,setAvatar]=useState("◉");
   const [profile,setProfile]=useState<Profile|null>(null);
   const [sessions,setSessions]=useState<{id:string;duration:number;date:string}[]>(()=>typeof window!=="undefined"&&localStorage.getItem("hama.sessions")?JSON.parse(localStorage.getItem("hama.sessions")!):[]);
+  const [celebration,setCelebration]=useState(false);
 
   useEffect(()=>{
     if(supabase){
@@ -46,15 +48,18 @@ export default function EvolvedApp(){
   useEffect(()=>{
     if(timer.status!=="completed"||timer.mode!=="focus"||recordedCompletion.current)return;
     recordedCompletion.current=true;
+    setCelebration(true);
+    try{const context=new AudioContext();const notes=[523.25,659.25,783.99];notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const gain=context.createGain();oscillator.frequency.value=frequency;gain.gain.setValueAtTime(.0001,context.currentTime+index*.12);gain.gain.exponentialRampToValueAtTime(.16,context.currentTime+index*.12+.02);gain.gain.exponentialRampToValueAtTime(.0001,context.currentTime+index*.12+.35);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(context.currentTime+index*.12);oscillator.stop(context.currentTime+index*.12+.36)});setTimeout(()=>void context.close(),1200)}catch{}
     const session={id:crypto.randomUUID(),duration:durations.focus,date:new Date().toISOString()};
     setSessions(v=>[session,...v]);
     const client=supabase;
     if(client&&sessionUser){
       void client.from("focus_sessions").insert({user_id:sessionUser.id,session_type:"focus",duration_seconds:session.duration*60,status:"completed",started_at:new Date(Date.now()-session.duration*60000).toISOString(),ended_at:session.date}).select("id").single().then(({data})=>{if(data)void client.rpc("award_focus_xp",{p_session_id:data.id})});
     }
-  },[timer.status,timer.mode,sessionUser]);
+  },[timer.status,timer.mode,sessionUser,durations.focus]);
   useEffect(()=>{if(timer.status!=="completed")recordedCompletion.current=false},[timer.status,timer.mode]);
   useEffect(()=>{localStorage.setItem("hama.sessions",JSON.stringify(sessions))},[sessions]);
+  useEffect(()=>{localStorage.setItem("hama.durations",JSON.stringify(durations))},[durations]);
 
   const tr=(key:string)=> (translations as unknown as Record<string,string>)[`${lang}_${key}`]||key;
   const translations= lang=== "ar"?{
@@ -87,7 +92,8 @@ export default function EvolvedApp(){
   const focusMinutes=sessions.reduce((sum,session)=>sum+session.duration,0);
   const level=1+Math.floor(focusMinutes/120);
 
-  return <div className="evolved-shell">
+  return <>
+  <div className="evolved-shell">
     <aside className={`evolved-sidebar ${mobileNav?"open":""}`}>
       <button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button>
       <div className="brand evolved-brand"><div className="brand-mark">هـ</div><span>Hama</span></div>
@@ -96,17 +102,19 @@ export default function EvolvedApp(){
     </aside>
     <main className="evolved-main">
       <header className="e-header"><button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div><p>{tr("today")}</p><h1>{active=== "world"?tr("worldtitle"):tr(active)}</h1></div><div className="header-tools"><button onClick={()=>setLang(lang=== "ar"?"en":"ar")}><Languages size={17}/>{lang=== "ar"?"EN":"ع"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")}>{theme=== "dark"?<Sun size={18}/>:<Moon size={18}/>}</button></div></header>
-      {active=== "home"&&<HomeView lang={lang} tr={tr} timer={timer} setTimer={setTimer} time={time} tasks={tasks} setTasks={setTasks} sessions={sessions} level={level} setActive={setActive}/>}
+      {active=== "home"&&<HomeView lang={lang} tr={tr} timer={timer} setTimer={setTimer} time={time} tasks={tasks} setTasks={setTasks} sessions={sessions} level={level} setActive={setActive} durations={durations}/>}
       {active=== "world"&&<WorldView lang={lang} level={level} totalMinutes={focusMinutes}/>}
 
       {active=== "tasks"&&<TasksView tasks={tasks} setTasks={setTasks} lang={lang}/>}
       {active=== "groups"&&<GroupsView lang={lang}/>}
       {active=== "friends"&&<FriendsView lang={lang}/>}
       {active=== "profile"&&<ProfileView lang={lang} profile={profile} sessions={sessions} completedTasks={tasks.filter(t=>t.done).length}/>}
-      {active=== "focus"&&<FocusView lang={lang} timer={timer} setTimer={setTimer} time={time}/>}
-      {active=== "settings"&&<SettingsView lang={lang} setLang={setLang} theme={theme} setTheme={setTheme}/>}
+      {active=== "focus"&&<FocusView lang={lang} timer={timer} setTimer={setTimer} time={time} durations={durations}/>}
+      {active=== "settings"&&<SettingsView lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} durations={durations} setDurations={setDurations} setTimer={setTimer}/>}
     </main>
   </div>
+  <TimerCelebrationHost visible={celebration} lang={lang} onClose={()=>setCelebration(false)}/>
+  </>
 }
 
 function Welcome({lang,setLang,theme,setTheme,onAuth}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;onAuth:(m:"signup"|"login")=>void}){
@@ -132,7 +140,7 @@ function Onboarding({lang,username,setUsername,avatar,setAvatar,onComplete}:{lan
  return <main className="onboarding"><div className="onboarding-card"><p className="auth-kicker">{ar?"خطوة أخيرة":"One final step"}</p><h1>{ar?"عرفنا بك":"Meet your character"}</h1><div className="avatar-picker">{["◉","◆","▲","✦","●","■"].map(item=> <button key={item} className={avatar===item?"selected":""} onClick={()=>setAvatar(item)}>{item}</button>)}</div><label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g,""))} placeholder="hamafocus"/></label><p className="onboarding-note">{ar?"رحلتك تبدأ عند أول جلسة تركيز.":"Your journey begins with your first focus session."}</p><button className="primary-cta auth-submit" onClick={onComplete}>{ar?"دخول إلى عالمي":"Enter my world"}<ChevronRight size={18}/></button></div></main>
 }
 
-function HomeView({lang,tr,timer,setTimer,time,tasks,setTasks,sessions,level,setActive}:{lang:Language;tr:(k:string)=>string;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string;tasks:Task[];setTasks:Dispatch<SetStateAction<Task[]>>;sessions:{id:string;duration:number;date:string}[];level:number;setActive:(v:string)=>void}){
+function HomeView({lang,tr,timer,setTimer,time,tasks,setTasks,sessions,level,durations,setActive}:{lang:Language;tr:(k:string)=>string;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string;tasks:Task[];setTasks:Dispatch<SetStateAction<Task[]>>;sessions:{id:string;duration:number;date:string}[];level:number;durations:Record<TimerMode,number>;setActive:(v:string)=>void}){
  const ar=lang=== "ar";const [quick,setQuick]=useState("");const completed=tasks.filter(t=>t.done).length;
  const add=()=>{if(!quick.trim())return;setTasks((v:Task[])=>[{id:crypto.randomUUID(),title:quick.trim(),priority:"medium",category:"work",done:false},...v]);setQuick("")};
  const chart=["M","T","W","T","F","S","S"].map((name,index)=>{const day=new Date();day.setDate(day.getDate()-(6-index));const value=sessions.filter(session=>new Date(session.date).toDateString()===day.toDateString()).reduce((sum,session)=>sum+session.duration,0);return{name:ar?["س","ح","ن","ث","ج","س","أ"][index]:name,v:value}});
@@ -169,6 +177,11 @@ function FriendsView({lang}:{lang:Language}){const ar=lang=== "ar";const [friend
 function ProfileView({lang,profile,sessions,completedTasks}:{lang:Language;profile:Profile|null;sessions:{id:string;duration:number;date:string}[];completedTasks:number}){const ar=lang=== "ar";const focusHours=Math.floor(sessions.reduce((sum,session)=>sum+session.duration,0)/60);return <div className="profile-page"><div className="profile-hero"><div className="profile-avatar">{profile?.avatar||"◉"}<span>1</span></div><div><p>{ar?"مسافر":"Explorer"}</p><h1>{profile?.display_name||profile?.username|| (ar?"مستخدم هَمّة":"Hama user")}</h1><span>@{profile?.username||"explorer"}</span></div></div><div className="profile-stats"><Stat label={ar?"ساعات التركيز":"Focus hours"} value={String(focusHours)}/><Stat label={ar?"الجلسات":"Sessions"} value={String(sessions.length)}/><Stat label={ar?"سلسلة الأيام":"Streak"} value="0"/><Stat label={ar?"المهام":"Tasks"} value={String(completedTasks)}/></div><div className="profile-world"><WorldMini lang={lang}/></div></div>}
 function Stat({label,value}:{label:string;value:string}){return <div><small>{label}</small><strong>{value}</strong></div>}
 
-function SettingsView({lang,setLang,theme,setTheme}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void}){const ar=lang=== "ar";return <div className="content-page"><div className="content-head"><div><p>Hama</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></div><div className="settings-list"><div className="e-panel setting"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="segmented"><button className={lang=== "ar"?"selected":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"selected":""} onClick={()=>setLang("en")}>English</button></div></div><div className="e-panel setting"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="segmented"><button className={theme=== "dark"?"selected":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"selected":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></div></div></div>}
 
-function FocusView({lang,timer,setTimer,time}:{lang:Language;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string}){const ar=lang=== "ar";return <div className="focus-page"><div className="focus-orb"><span>{time}</span><small>{timer.status=== "running"?(ar?"أنت تعمل الآن":"You are in flow"):(ar?"جاهز":"Ready")}</small></div><div className="focus-page-actions"><button onClick={()=>setTimer((v:TimerState)=>v.status=== "running"?pauseTimer(v):startTimer(v))}>{timer.status=== "running"?(ar?"إيقاف":"Pause"):(ar?"بدء":"Start")}</button><button onClick={()=>setTimer((v:TimerState)=>nextMode(v,durations))}><SkipForward/></button></div></div>}
+const TimerCelebrationHost=({visible,lang,onClose}:{visible:boolean;lang:Language;onClose:()=>void})=>visible ? <TimerCelebration lang={lang} onClose={onClose}/> : null;
+
+const TimerCelebration=({lang,onClose}:{lang:Language;onClose:()=>void})=>{const ar=lang=== "ar";return <div className="timer-celebration" role="status"><div className="confetti c1"/><div className="confetti c2"/><div className="confetti c3"/><div className="confetti c4"/><div className="confetti c5"/><div className="celebration-card"><div className="celebration-ring">✓</div><p>{ar?"أحسنت!":"Well done!"}</p><h2>{ar?"أنهيت جلسة تركيز":"Focus session complete"}</h2><button onClick={onClose}>{ar?"متابعة":"Continue"}</button></div></div>};
+
+function SettingsView({lang,setLang,theme,setTheme,durations,setDurations,setTimer}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;durations:Record<TimerMode,number>;setDurations:Dispatch<SetStateAction<Record<TimerMode,number>>>;setTimer:Dispatch<SetStateAction<TimerState>>}){const ar=lang=== "ar";const setFocusMinutes=(minutes:number)=>{const value=Math.max(1,Math.min(180,minutes));setDurations(v=>({...v,focus:value}));setTimer(createTimerState(value*60))};return <div className="content-page"><div className="content-head"><div><p>Hama</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></div><div className="settings-list"><div className="e-panel setting"><div><h3>{ar?"مدة التركيز":"Focus duration"}</h3><p>{durations.focus} {ar?"دقيقة":"minutes"}</p></div><div className="duration-control"><button onClick={()=>setFocusMinutes(durations.focus-5)}>−</button><input type="number" min="1" max="180" value={durations.focus} onChange={e=>setFocusMinutes(Number(e.target.value)||1)}/><button onClick={()=>setFocusMinutes(durations.focus+5)}>+</button></div></div><div className="e-panel setting"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="segmented"><button className={lang=== "ar"?"selected":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"selected":""} onClick={()=>setLang("en")}>English</button></div></div><div className="e-panel setting"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="segmented"><button className={theme=== "dark"?"selected":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"selected":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></div></div></div>}
+
+function FocusView({lang,timer,setTimer,time,durations}:{lang:Language;timer:TimerState;setTimer:Dispatch<SetStateAction<TimerState>>;time:string;durations:Record<TimerMode,number>}){const ar=lang=== "ar";return <div className="focus-page"><div className="focus-orb"><span>{time}</span><small>{timer.status=== "running"?(ar?"أنت تعمل الآن":"You are in flow"):(ar?"جاهز":"Ready")}</small></div><div className="focus-page-actions"><button onClick={()=>setTimer((v:TimerState)=>v.status=== "running"?pauseTimer(v):startTimer(v))}>{timer.status=== "running"?(ar?"إيقاف":"Pause"):(ar?"بدء":"Start")}</button><button onClick={()=>setTimer((v:TimerState)=>nextMode(v,durations))}><SkipForward/></button></div></div>}
