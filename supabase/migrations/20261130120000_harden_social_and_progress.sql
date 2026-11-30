@@ -94,7 +94,9 @@ begin
 end; $$;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 
-create or replace function public.search_profiles(p_query text default '') returns table(
+-- Later migrations change this signature; drop so re-running in order works.
+drop function if exists public.search_profiles(text);
+create function public.search_profiles(p_query text default '') returns table(
   id uuid, username text, display_name text, avatar text, bio text, is_following boolean)
 language sql stable security definer set search_path = public as $$
   select p.id, p.username, p.display_name, p.avatar, p.bio,
@@ -257,7 +259,8 @@ language sql stable security definer set search_path = public as $$
   limit 50;
 $$;
 
-create or replace function public.group_room_members(p_group_id uuid) returns table(
+drop function if exists public.group_room_members(uuid);
+create function public.group_room_members(p_group_id uuid) returns table(
   user_id uuid, username text, display_name text, avatar text, role text, status text, presence_updated_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select m.user_id, p.username, p.display_name, p.avatar, m.role,

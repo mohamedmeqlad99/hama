@@ -1,22 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LockKeyhole, Search, UserCheck, UserPlus, Users } from "lucide-react";
+import { LockKeyhole, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import {
-  createGroup, fetchRoomMembers, fetchRoomMessages, GroupSummary, joinGroup, leaveGroup, listFollowing, listGroups, PublicProfile,
-  RoomMember, RoomMessage, RoomStatus, searchProfiles, sendRoomMessage, setFollowing, setRoomPresence,
+  createGroup, fetchRoomMembers, fetchRoomMessages, GroupSummary, joinGroup, leaveGroup, listGroups,
+  RoomMember, RoomMessage, RoomStatus, sendRoomMessage, setRoomPresence,
 } from "@/lib/hama-data";
+import { Avatar, ProfileLink, SignInRequired, useNav } from "@/components/game-ui";
 
 const PRESENCE_HEARTBEAT_MS = 60_000;
 
 const genericError = (ar: boolean) => ar ? "حدث خطأ. حاول مرة أخرى." : "Something went wrong. Please try again.";
 
-function SignInRequired({ lang }: { lang: Language }) {
-  const ar = lang === "ar";
-  return <div className="e-panel empty-content"><LockKeyhole size={30}/><h3>{ar ? "سجّل الدخول لاستخدام هذه الميزة" : "Sign in to use this feature"}</h3></div>;
-}
 
 export function GroupsView({ lang, userId }: { lang: Language; userId: string | null }) {
   const ar = lang === "ar";
@@ -73,6 +70,7 @@ const statusLabel = (status: RoomStatus, ar: boolean) => ({
 
 function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: GroupSummary; userId: string; onLeave: () => void }) {
   const ar = lang === "ar";
+  const { myAvatarPath } = useNav();
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [status, setStatus] = useState<RoomStatus>("idle");
@@ -155,10 +153,10 @@ function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: Gro
       <section className="room-stage">
         <div className="room-lamps"/>
         <ul className="room-roster" aria-label={ar ? "الأعضاء" : "Members"}>
-          {others.length ? others.map(m => <li key={m.user_id} className={m.status}><span>{m.avatar || "◉"}</span><b>{m.display_name || m.username || "—"}</b><small>{statusLabel(m.status, ar)}</small></li>)
+          {others.length ? others.map(m => <li key={m.user_id} className={m.status}><ProfileLink username={m.username}><Avatar path={m.avatar_path} glyph={m.avatar} name={m.username} userId={m.user_id} size={44}/><b>{m.display_name || m.username || "—"}</b></ProfileLink><small>{statusLabel(m.status, ar)}</small></li>)
             : <li className="room-roster-empty">{ar ? "لا يوجد أعضاء آخرون بعد" : "No other members yet"}</li>}
         </ul>
-        <div className="room-table"><div className="room-seat self"><span>هـ</span><b>{ar ? "أنت" : "You"}</b><small>{statusLabel(status, ar)}</small></div></div>
+        <div className="room-table"><div className="room-seat self"><Avatar path={myAvatarPath} name={ar ? "أنت" : "You"} size={54}/><b>{ar ? "أنت" : "You"}</b><small>{statusLabel(status, ar)}</small></div></div>
         <div className="room-controls">
           <button className={status === "focusing" ? "active" : ""} onClick={() => setStatus(status === "focusing" ? "idle" : "focusing")}>{status === "focusing" ? (ar ? "إنهاء" : "Stop") : (ar ? "تركيز" : "Focus")}</button>
           <button className={status === "break" ? "active" : ""} onClick={() => setStatus(status === "break" ? "idle" : "break")}>{ar ? "استراحة" : "Break"}</button>
@@ -166,69 +164,10 @@ function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: Gro
       </section>
       <aside className="room-chat"><h3>{ar ? "المحادثة" : "Room chat"}</h3>
         <div className="chat-messages">{messages.length ? messages.map(m => <p className={m.user_id === userId ? "own" : ""} key={m.id}>
-          {m.user_id !== userId && <b className="chat-author">{names.get(m.user_id) || (ar ? "عضو سابق" : "Former member")}</b>}{m.body}<time>{time(m.created_at)}</time></p>)
+          {m.user_id !== userId && <ProfileLink username={members.find(x => x.user_id === m.user_id)?.username} className="chat-author">{names.get(m.user_id) || (ar ? "عضو سابق" : "Former member")}</ProfileLink>}{m.body}<time>{time(m.created_at)}</time></p>)
           : <p className="chat-empty">{ar ? "ابدأ التشجيع بهدوء" : "Send a quiet encouragement"}</p>}<div ref={chatEnd}/></div>
         <div className="chat-input"><input value={message} maxLength={1000} onChange={e => setMessage(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder={ar ? "رسالة" : "Message"} aria-label={ar ? "رسالة" : "Message"}/><button onClick={() => void send()} aria-label={ar ? "إرسال" : "Send"}>↑</button></div>
       </aside>
     </div>
   </div>;
 }
-
-export function PeopleView({ lang, userId }: { lang: Language; userId: string | null }) {
-  const ar = lang === "ar";
-  const [following, setFollowingList] = useState<PublicProfile[]>([]);
-  const [results, setResults] = useState<PublicProfile[]>([]);
-  const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    if (!supabase || !userId) return;
-    let active = true;
-    listFollowing(supabase).then(list => { if (active) setFollowingList(list); }).catch(() => { if (active) setError(genericError(ar)); });
-    return () => { active = false; };
-  }, [userId, ar, version]);
-
-  useEffect(() => {
-    if (!supabase || !userId) return;
-    let active = true;
-    const timeout = setTimeout(() => {
-      searchProfiles(supabase!, query).then(r => { if (active) setResults(r); }).catch(() => { if (active) setError(genericError(ar)); });
-    }, 300);
-    return () => { active = false; clearTimeout(timeout); };
-  }, [query, userId, ar]);
-
-  if (!supabase || !userId) return <div className="content-page"><SignInRequired lang={lang}/></div>;
-
-  const toggle = async (person: PublicProfile) => {
-    setBusy(person.id);
-    try {
-      await setFollowing(supabase!, userId, person.id, !person.is_following);
-      setResults(v => v.map(p => p.id === person.id ? { ...p, is_following: !person.is_following } : p));
-      setVersion(v => v + 1);
-      setError("");
-    } catch { setError(genericError(ar)); } finally { setBusy(null); }
-  };
-  const card = (person: PublicProfile) => <div className="e-panel friend-card" key={person.id}>
-    <div className="friend-avatar">{person.avatar || person.username?.[0]?.toUpperCase()}</div>
-    <div><h3>{person.display_name || person.username}</h3><p>@{person.username}</p>{person.bio && <p>{person.bio}</p>}</div>
-    <button disabled={busy === person.id} onClick={() => void toggle(person)} aria-pressed={person.is_following}>
-      {person.is_following ? <><UserCheck size={14}/> {ar ? "تتابعه" : "Following"}</> : <><UserPlus size={14}/> {ar ? "متابعة" : "Follow"}</>}
-    </button>
-  </div>;
-
-  return <div className="content-page">
-    <div className="content-head"><div><p>{ar ? "المنحى المشترك" : "Shared momentum"}</p><h1>{ar ? "الأشخاص" : "People"}</h1></div></div>
-    {error && <p className="auth-error" role="alert">{error}</p>}
-    <h2 className="people-heading">{ar ? "تتابعهم" : "Following"} · {following.length}</h2>
-    {following.length ? <div className="friend-grid">{following.map(card)}</div>
-      : <p className="muted-center people-empty">{ar ? "لا تتابع أحداً بعد. ابحث عن أشخاص بالأسفل." : "You aren't following anyone yet. Find people below."}</p>}
-    <h2 className="people-heading">{ar ? "اكتشف" : "Discover"}</h2>
-    <label className="quick-task people-search"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={ar ? "ابحث باسم المستخدم" : "Search by username"} aria-label={ar ? "بحث" : "Search"}/></label>
-    {results.length ? <div className="friend-grid">{results.map(card)}</div>
-      : <div className="e-panel empty-content"><Users size={30}/><h3>{ar ? "لا يوجد مستخدمون مطابقون" : "No matching users"}</h3></div>}
-  </div>;
-}
-

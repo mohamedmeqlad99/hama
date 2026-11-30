@@ -78,7 +78,7 @@ select hama_test.ok(hama_test.try($$insert into follows values (auth.uid(), '000
   'cannot follow a private profile');
 select hama_test.ok(hama_test.try($$insert into follows values ('00000000-0000-0000-0000-00000000000a', auth.uid())$$) = '42501',
   'cannot create a follow on behalf of someone else');
-select hama_test.ok((select count(*) from list_following()) = 1 and (select is_following from search_profiles('alice')),
+select hama_test.ok((select count(*) from list_following()) = 1,
   'following list and search reflect the real relationship');
 select hama_test.as_user(:bob);
 select hama_test.ok((select count(*) from follows) = 0, 'third parties cannot see others'' follows');
@@ -186,6 +186,152 @@ create temp table s2 as select start_focus_session(1500) as id;
 create temp table s3 as select start_focus_session(1500) as id;
 select hama_test.ok((select status from focus_sessions where id = (select id from s2)) = 'abandoned',
   'starting a new session abandons the previous one (no parallel farming)');
+reset role;
+
+
+-- ================================================================ profiles, friends, leaderboards
+reset role;
+delete from public.friendships;
+delete from public.user_achievements;
+update public.user_settings set timezone = 'Not/AZone' where user_id = :alice;
+select hama_test.ok((select timezone from user_settings where user_id = :alice) = 'UTC', 'invalid timezone normalised to UTC');
+update public.user_settings set timezone = 'Asia/Riyadh' where user_id = :alice;
+
+-- completion now returns progression; give alice a verified 30-minute session
+set role authenticated;
+select hama_test.as_user(:alice);
+create temp table a1 as select start_focus_session(1800) as id;
+reset role;
+update focus_sessions set started_at = now() - interval '30 minutes' where id = (select id from a1);
+set role authenticated;
+select hama_test.as_user(:alice);
+create temp table a1r as select complete_focus_session(id) r from a1;
+select hama_test.ok((select (r->>'xp')::int = 30 and (r->>'streak')::int = 1 and r->'achievements' ? 'first_focus' from a1r),
+  'completion returns xp, streak and newly unlocked achievements');
+select hama_test.ok((select (r->>'today_seconds')::int = 1800 and (r->>'previous_level')::int = 1 from a1r), 'completion returns daily progress and previous level');
+select hama_test.ok(hama_test.try($$insert into user_achievements(user_id, code) values (auth.uid(), 'hours_100')$$) = '42501', 'cannot grant self achievements');
+select hama_test.ok(hama_test.try($$update user_progress set current_streak = 999 where user_id = auth.uid()$$) = '42501', 'cannot edit own streak');
+
+-- avatars
+select hama_test.ok(hama_test.try($$update profiles set avatar_path = '00000000-0000-0000-0000-00000000000b/x.webp' where id = auth.uid()$$) = '23514',
+  'avatar path must be in own folder');
+select hama_test.ok(hama_test.try($$update profiles set avatar_path = '00000000-0000-0000-0000-00000000000a/1.webp' where id = auth.uid()$$) = 'ok',
+  'own avatar path accepted');
+select hama_test.ok(hama_test.try($$insert into storage.objects(bucket_id, name) values ('avatars', '00000000-0000-0000-0000-00000000000a/1.webp')$$) = 'ok',
+  'can upload into own avatar folder');
+select hama_test.ok(hama_test.try($$insert into storage.objects(bucket_id, name) values ('avatars', '00000000-0000-0000-0000-00000000000b/evil.webp')$$) = '42501',
+  'cannot upload into someone else''s avatar folder');
+select hama_test.as_user(:bob);
+select hama_test.ok(hama_test.rows($$delete from storage.objects where name like '00000000-0000-0000-0000-00000000000a/%'$$) = 0,
+  'cannot delete someone else''s avatar');
+
+-- friendships
+select hama_test.ok(hama_test.try($$insert into friendships(user_low, user_high, requester_id, status) values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'accepted')$$) = '42501',
+  'cannot write friendships directly');
+select hama_test.ok(hama_test.try($$select send_friend_request(auth.uid())$$) = '22023', 'cannot befriend yourself');
+select hama_test.ok(send_friend_request(:alice) = 'outgoing', 'bob sends alice a request');
+select hama_test.ok(send_friend_request(:alice) = 'outgoing', 'duplicate request is a no-op');
+select hama_test.ok((get_profile('alice')->>'relationship') = 'outgoing', 'profile shows request sent');
+select hama_test.as_user(:mallory);
+select hama_test.ok(hama_test.try($$select respond_friend_request('00000000-0000-0000-0000-00000000000b', true)$$) = '22023',
+  'third party cannot accept someone else''s request');
+select hama_test.ok((select count(*) from friendships) = 0, 'third parties cannot see the request');
+select hama_test.as_user(:alice);
+select hama_test.ok((get_profile('bob')->>'relationship') = 'incoming', 'recipient sees incoming request');
+select hama_test.ok(incoming_friend_request_count() = 1, 'incoming request count');
+select hama_test.ok(jsonb_array_length(friends_overview()->'incoming') = 1, 'overview lists incoming request');
+select hama_test.ok(respond_friend_request(:bob, true) = 'friends', 'alice accepts');
+select hama_test.as_user(:bob);
+select hama_test.ok((get_profile('alice')->>'relationship') = 'friends' and jsonb_array_length(friends_overview()->'friends') = 1,
+  'both sides are friends');
+select hama_test.ok(cancel_friend_request(:alice) = 'friends', 'cancel cannot undo an accepted friendship');
+select hama_test.ok(remove_friend(:alice) = 'none', 'friend can be removed');
+select hama_test.ok(send_friend_request(:alice) = 'outgoing' and cancel_friend_request(:alice) = 'none', 'request can be cancelled');
+select send_friend_request(:alice);
+select hama_test.as_user(:alice);
+select hama_test.ok(respond_friend_request(:bob, false) = 'none', 'request can be declined');
+select hama_test.ok(send_friend_request(:bob) = 'outgoing', 'alice re-requests bob');
+select hama_test.as_user(:bob);
+select hama_test.ok(send_friend_request(:alice) = 'friends', 'mutual request becomes a friendship');
+select hama_test.ok((friends_overview()->'achievements'->0->>'code') = 'first_focus', 'friends see each other''s recent achievements');
+
+-- profile privacy
+reset role;
+update profiles set is_public = false where id = :alice;
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((get_profile('alice')->>'private')::boolean and get_profile('alice')->'stats' is null and get_profile('alice')->'heatmap' is null,
+  'private profile hides stats and activity from non-friends');
+select hama_test.ok(get_profile('alice')->>'username' = 'alice', 'private profile still shows its card');
+select hama_test.as_user(:bob);
+select hama_test.ok((get_profile('alice')->'stats'->>'total_focus_seconds')::int = 1800, 'friends see a private profile''s stats');
+select hama_test.ok(get_profile('alice')->'settings' is null, 'others never see privacy settings');
+select hama_test.as_user(:alice);
+select hama_test.ok((get_my_profile()->'settings'->>'is_public') = 'false', 'owner sees own settings');
+reset role;
+update profiles set is_public = true where id = :alice;
+
+-- leaderboards
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'global', 'Asia/Riyadh') where username = 'alice' and score = 1800 and rank = 1) = 1,
+  'weekly global leaderboard ranks verified focus');
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'global', 'Bad/Zone')) >= 1, 'invalid viewer timezone falls back to UTC');
+select hama_test.ok((select count(*) from leaderboard('xp', 'all', 'global') where username = 'alice' and score = 30) = 1, 'XP leaderboard uses verified XP');
+select hama_test.ok((select count(*) from leaderboard('streak', 'all', 'global') where username = 'alice' and score = 1) = 1, 'streak leaderboard');
+select hama_test.ok(hama_test.try($$select * from leaderboard('focus', 'year', 'global')$$) = '22023', 'invalid period rejected');
+select hama_test.ok((select count(*) from leaderboard('focus', 'all', 'friends') where username = 'alice') = 0, 'friends board only shows friends');
+reset role;
+-- a forged legacy session must not move rankings
+insert into focus_sessions(user_id, session_type, duration_seconds, status, started_at)
+  values (:mallory, 'focus', 99999, 'completed', now());
+update profiles set leaderboard_visibility = 'friends' where id = :alice;
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((select score from leaderboard('focus', 'day', 'global') where username = 'mallory') = 1500, 'forged unverified session adds nothing to the ranking (verified 1500s only)');
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'global') where username = 'alice') = 0, 'friends-only users hidden from global board');
+select hama_test.as_user(:bob);
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'friends') where username = 'alice') = 1, 'friends-only users appear on friends board');
+reset role;
+update profiles set leaderboard_visibility = 'hidden' where id = :alice;
+set role authenticated;
+select hama_test.as_user(:bob);
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'friends') where username = 'alice') = 0, 'hidden users appear on no board');
+select hama_test.as_user(:alice);
+select hama_test.ok((select count(*) from leaderboard('focus', 'week', 'friends') where is_self) = 1, 'you always see yourself on the friends board');
+reset role;
+update profiles set leaderboard_visibility = 'public' where id = :alice;
+
+-- discovery + presence
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((select count(*) from discover_users('focused', 'UTC') where username = 'alice') = 1, 'discover: most focused');
+select hama_test.ok((select count(*) from discover_users('achievers', 'UTC') where username = 'alice') = 1, 'discover: achievers');
+select hama_test.ok((select bool_and(not (to_jsonb(s) ? 'is_following')) from search_profiles('') s), 'search returns no relationship actions');
+select hama_test.as_user(:alice);
+select touch_last_seen();
+create temp table a2 as select start_focus_session(1500) as id;
+select hama_test.as_user(:bob);
+select hama_test.ok((select bool_or((x->>'focusing')::boolean and (x->>'online')::boolean) from jsonb_array_elements(friends_overview()->'friends') x),
+  'friends see who is online and focusing');
+select hama_test.as_user(:mallory);
+select cancel_focus_session((select id from a2));
+reset role;
+select hama_test.ok((select status from focus_sessions where id = (select id from a2)) = 'running', 'cannot cancel someone else''s session');
+set role authenticated;
+select hama_test.as_user(:alice);
+select cancel_focus_session((select id from a2));
+select hama_test.as_user(:bob);
+select hama_test.ok((select bool_and(not (x->>'focusing')::boolean) from jsonb_array_elements(friends_overview()->'friends') x),
+  'ending a session early stops showing as focusing');
+select hama_test.as_user(:alice);
+create temp table a3 as select start_focus_session(1500) as id;
+reset role;
+update profiles set show_activity_status = false where id = :alice;
+set role authenticated;
+select hama_test.as_user(:bob);
+select hama_test.ok((select bool_and(x->'focusing' = 'null'::jsonb) from jsonb_array_elements(friends_overview()->'friends') x),
+  'activity status can be hidden');
 reset role;
 
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

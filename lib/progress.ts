@@ -64,3 +64,56 @@ export function weekChart(sessions: SessionRecord[], locale: string, now = new D
     return { name: day.toLocaleDateString(locale, { weekday: "short" }), v: minutesOnDay(sessions, day) };
   });
 }
+
+/** Where a total XP value sits inside its level. */
+export function levelProgress(xp: number) {
+  const safe = Math.max(0, Math.floor(xp));
+  const into = safe % XP_PER_LEVEL;
+  return { level: levelForXp(safe), into, needed: XP_PER_LEVEL, pct: into / XP_PER_LEVEL };
+}
+
+/** "1h 25m" / "١ س ٢٥ د" style durations. */
+export function formatDuration(seconds: number, lang: "ar" | "en") {
+  const total = Math.max(0, Math.round(seconds / 60));
+  const h = Math.floor(total / 60), m = total % 60;
+  const n = (v: number) => v.toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
+  if (lang === "ar") return h ? `${n(h)} س ${m ? `${n(m)} د` : ""}`.trim() : `${n(m)} د`;
+  return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`;
+}
+
+/** Focus Mode environments unlocked by level (cosmetic rewards). */
+export const ENVIRONMENTS = [
+  { id: "night", level: 1 }, { id: "aurora", level: 3 }, { id: "dusk", level: 5 }, { id: "nebula", level: 8 },
+] as const;
+export type EnvironmentId = (typeof ENVIRONMENTS)[number]["id"];
+export const unlockedEnvironments = (level: number) => ENVIRONMENTS.filter(e => level >= e.level).map(e => e.id);
+export const environmentsUnlockedBetween = (from: number, to: number) => ENVIRONMENTS.filter(e => e.level > from && e.level <= to).map(e => e.id);
+
+/** Title shown next to the level ("productivity level"). */
+export function levelTitle(level: number, lang: "ar" | "en") {
+  const titles = lang === "ar" ? ["مبتدئ", "متدرّب", "مثابر", "متمكّن", "خبير", "أستاذ التركيز"] : ["Novice", "Apprentice", "Persistent", "Adept", "Expert", "Focus Master"];
+  const index = level >= 20 ? 5 : level >= 12 ? 4 : level >= 8 ? 3 : level >= 5 ? 2 : level >= 3 ? 1 : 0;
+  return titles[index];
+}
+
+/** ISO date (YYYY-MM-DD) of "now" in a timezone. */
+export function todayIn(timezone: string | undefined, now = new Date()) {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: timezone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(now); }
+  catch { return now.toISOString().slice(0, 10); }
+}
+
+/** Activity heatmap: `weeks` columns of 7 days ending on `today`, oldest first. Level 0-4 by focus time. */
+export function heatmapGrid(entries: { day: string; seconds: number }[], today: string, weeks = 26) {
+  const byDay = new Map(entries.map(e => [e.day, Number(e.seconds)]));
+  const end = new Date(`${today}T00:00:00Z`);
+  // Align so the last column ends on the current weekday (Saturday-start weeks read naturally in both locales).
+  const total = weeks * 7 - (6 - end.getUTCDay());
+  const cells = Array.from({ length: total }, (_, i) => {
+    const d = new Date(end); d.setUTCDate(end.getUTCDate() - (total - 1 - i));
+    const day = d.toISOString().slice(0, 10);
+    const seconds = byDay.get(day) || 0;
+    const level = seconds === 0 ? 0 : seconds < 1800 ? 1 : seconds < 3600 ? 2 : seconds < 7200 ? 3 : 4;
+    return { day, seconds, level };
+  });
+  return cells;
+}
