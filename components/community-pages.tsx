@@ -25,7 +25,7 @@ const relTime = (iso: string, ar: boolean) => {
 function PersonRow({ person, lang, meta, badge }: { person: ProfileCard & { online?: boolean | null; focusing?: boolean | null }; lang: Language; meta?: React.ReactNode; badge?: React.ReactNode }) {
   const ar = lang === "ar";
   return <ProfileLink username={person.username} className="person-row">
-    <span className="pr-avatar"><Avatar path={person.avatar_path} glyph={person.avatar} name={person.username} userId={person.id} size={44}/>
+    <span className="pr-avatar"><Avatar path={person.avatar_path} glyph={person.avatar} name={person.username} userId={person.id} size={44} frame={person.frame} effect={person.effect}/>
       {person.focusing ? <span className="presence focusing"/> : person.online ? <span className="presence online"/> : null}</span>
     <span className="pr-text"><b>{displayName(person, ar)}</b><small><bdi>@{person.username}</bdi></small></span>
     {meta && <span className="pr-meta">{meta}</span>}

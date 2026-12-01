@@ -16,9 +16,14 @@ run() { echo "== $1"; out=$(docker exec -i "$name" psql -U postgres -d hama -v O
 run tests/supabase_stub.sql
 run schema.sql
 run public_profiles_patch.sql
-for pass in 1 2; do
-  for f in migrations/*.sql; do run "$f"; done
-done
+# setup_all.sql must match the migrations it is generated from.
+tmp=$(mktemp); cp setup_all.sql "$tmp"; bash build_setup_all.sh >/dev/null
+if ! cmp -s "$tmp" setup_all.sql; then echo "setup_all.sql is stale: run supabase/build_setup_all.sh"; exit 1; fi
+rm -f "$tmp"
+# A project that already ran the first migration, then the combined script twice.
+run migrations/20261130120000_harden_social_and_progress.sql
+run setup_all.sql
+run setup_all.sql
 run tests/fixtures.sql
 echo "== tests/access_control.sql"
 out=$(docker exec -i "$name" psql -U postgres -d hama < tests/access_control.sql 2>&1) || true

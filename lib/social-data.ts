@@ -4,7 +4,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { avatarObjectPath } from "./avatar-image";
 
-export interface ProfileCard { id: string; username: string; display_name: string | null; avatar_path: string | null; avatar: string | null; level: number }
+export interface ProfileCard { id: string; username: string; display_name: string | null; avatar_path: string | null; avatar: string | null; level: number;
+  title?: string | null; frame?: string | null; effect?: string | null; name_effect?: string | null }
 export type Relationship = "self" | "friends" | "outgoing" | "incoming" | "none";
 export interface ProfileSettings {
   is_public: boolean; searchable: boolean; leaderboard_visibility: "public" | "friends" | "hidden";

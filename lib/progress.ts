@@ -1,7 +1,6 @@
-// Progression rules. These mirror public.apply_focus_rewards in
-// supabase/migrations so local (offline) mode and the server agree.
+// Progression rules. These mirror the SQL in supabase/migrations
+// (xp_for_level, level_for_xp, focus XP) so local mode and the server agree.
 
-export const XP_PER_LEVEL = 500;
 export const MIN_REWARDED_SECONDS = 300;
 /** Journey stage thresholds in focus minutes: 5h, 20h, 50h, 100h. */
 export const STAGE_MINUTES = [0, 300, 1200, 3000, 6000] as const;
@@ -18,7 +17,16 @@ export interface Stats {
   sessions: SessionRecord[];
 }
 
-export const levelForXp = (xp: number) => 1 + Math.floor(Math.max(0, xp) / XP_PER_LEVEL);
+/** Total XP needed to reach a level: 50·(L−1)·(L+2). Each level costs 100 XP more (200, 300, 400…). Mirrors public.xp_for_level. */
+export const xpForLevel = (level: number) => 50 * (Math.max(1, level) - 1) * (Math.max(1, level) + 2);
+
+export function levelForXp(xp: number) {
+  const safe = Math.max(0, Math.floor(xp));
+  let level = Math.max(1, Math.floor((-1 + Math.sqrt(9 + 0.08 * safe)) / 2));
+  while (xpForLevel(level + 1) <= safe) level++;
+  while (level > 1 && xpForLevel(level) > safe) level--;
+  return level;
+}
 
 export function stageForMinutes(minutes: number) {
   let stage = 1;
@@ -68,8 +76,9 @@ export function weekChart(sessions: SessionRecord[], locale: string, now = new D
 /** Where a total XP value sits inside its level. */
 export function levelProgress(xp: number) {
   const safe = Math.max(0, Math.floor(xp));
-  const into = safe % XP_PER_LEVEL;
-  return { level: levelForXp(safe), into, needed: XP_PER_LEVEL, pct: into / XP_PER_LEVEL };
+  const level = levelForXp(safe);
+  const floor = xpForLevel(level), needed = xpForLevel(level + 1) - floor;
+  return { level, into: safe - floor, needed, pct: (safe - floor) / needed };
 }
 
 /** "1h 25m" / "١ س ٢٥ د" style durations. */

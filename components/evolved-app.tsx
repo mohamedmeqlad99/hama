@@ -10,12 +10,15 @@ import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetch
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
 import { GroupsView } from "@/components/social-views";
-import { Avatar, LevelBadge, NavContext, XpBar } from "@/components/game-ui";
+import { Avatar, LevelBadge, NavContext, Slogan, XpBar } from "@/components/game-ui";
+import { AchievementsPage } from "@/components/achievements-page";
+import { markRewardsSeen, RewardCenter } from "@/components/reward-center";
+import { getMyProgress, linkedProviders, linkProvider, OAuthProvider, Progress, RewardEvent, signInWithProvider } from "@/lib/progression-data";
 import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/components/focus-mode";
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Check, ChevronRight, CirclePlus, Compass, Flame, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, Settings, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Check, ChevronRight, CirclePlus, Compass, Flame, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, Settings, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
@@ -44,6 +47,7 @@ const toResult=(data:Record<string,unknown>):CompletionResult|null=>data.already
   streak:Number(data.streak||0),achievements:Array.isArray(data.achievements)?data.achievements as string[]:[],task_id:(data.task_id as string)||null,
   task_sessions:Number(data.task_sessions||0),today_seconds:Number(data.today_seconds||0),duration_seconds:Number(data.duration_seconds||0),
   stage:Number(data.stage||1),previous_stage:Number(data.previous_stage||data.stage||1),
+  events:Array.isArray(data.events)?(data.events as RewardEvent[]):[],previous_total_xp:Number(data.previous_total_xp||0),
 });
 
 export default function EvolvedApp(){
@@ -72,6 +76,9 @@ export default function EvolvedApp(){
   const [timer,setTimer]=useState<TimerState>(()=>{const saved=readJson<TimerState|null>(STORAGE_KEY,null);if(saved)return tickTimer(saved);return createTimerState(readJson("hama.durations",defaultDurations).focus*60)});
   const [focusTaskId,setFocusTaskId]=useState<string|null>(()=>readJson<string|null>("hama.focus.task",null));
   const [completion,setCompletion]=useState<Completion|null>(null);
+  const [progressState,setProgressState]=useState<{userId:string;progress:Progress}|null>(null);
+  const [progressVersion,setProgressVersion]=useState(0);
+  const [rewardPulse,setRewardPulse]=useState(0);
   const [syncError,setSyncError]=useState("");
   const userId=sessionUser?.id??null;
   const ar=lang==="ar";
@@ -135,6 +142,12 @@ export default function EvolvedApp(){
   useEffect(()=>{
     if(!supabase||!userId)return;
     let current=true;
+    getMyProgress(supabase).then(p=>{if(current)setProgressState({userId,progress:p})}).catch(()=>undefined);
+    return()=>{current=false};
+  },[userId,statsVersion,progressVersion]);
+  useEffect(()=>{
+    if(!supabase||!userId)return;
+    let current=true;
     fetchStats(supabase,userId).then(stats=>{if(current)setRemoteStats({userId,stats})}).catch(()=>{if(current)setSyncError(ar?"تعذّر تحميل إحصاءاتك.":"Couldn't load your stats.")});
     return()=>{current=false};
   },[userId,statsVersion,ar]);
@@ -188,7 +201,7 @@ export default function EvolvedApp(){
       if(!userId||!sessionId){setCompletion({duration,taskId,pending:false,failed:true,result:null});return}
       setCompletion({duration,taskId,pending:true,failed:false,result:null});
       completeFocusSession(client,sessionId)
-        .then(data=>{setCompletion(c=>c&&{...c,pending:false,result:toResult(data)});setStatsVersion(v=>v+1)})
+        .then(data=>{const result=toResult(data);if(result?.events?.length)markRewardsSeen(userId,Math.max(...result.events.map(e=>Number(e.id)||0)));setCompletion(c=>c&&{...c,pending:false,result});setStatsVersion(v=>v+1);setRewardPulse(v=>v+1)})
         .catch(()=>setCompletion(c=>c&&{...c,pending:false,failed:true}));
     },0);
     return()=>clearTimeout(id);
@@ -247,7 +260,11 @@ export default function EvolvedApp(){
   const myProfile=me&&me.userId===userId?me.profile:null;
   const screen=resolveScreen({backendConfigured:backend,authReady,signedIn,hasUsername:profileState&&profileState.userId===userId?Boolean(profile?.username):null,recovering,wantsAuth,localStarted});
   const stats:Stats|null=backend?(remoteStats&&remoteStats.userId===userId?remoteStats.stats:null):localStats(localSessions);
-  const shownStats=stats??localStats([]);
+  const myProgress=progressState&&progressState.userId===userId?progressState.progress:null;
+  const baseStats=stats??localStats([]);
+  const shownStats:Stats=myProgress?{...baseStats,level:myProgress.level,totalXp:myProgress.total_xp}:baseStats;
+  const refreshProgress=useCallback(()=>{setProgressVersion(v=>v+1);setRewardPulse(v=>v+1)},[]);
+  const onRewardsArrived=useCallback(()=>setProgressVersion(v=>v+1),[]);
   const tasks=backend?(remoteTasks&&remoteTasks.userId===userId?remoteTasks.tasks:[]):localTasks;
   const onOwnProfileChanged=useCallback((p:FullProfile)=>{if(userId)setMe({userId,profile:p})},[userId]);
 
@@ -262,7 +279,7 @@ export default function EvolvedApp(){
     const flip=(v:Task[])=>v.map(t=>t.id===task.id?{...t,done:!task.done,completedAt:task.done?null:new Date().toISOString()}:t);
     if(!supabase||!userId){setLocalTasks(flip);return}
     updateRemoteTasks(flip);
-    setTaskDone(supabase,task.id,!task.done).catch(()=>{updateRemoteTasks(v=>v.map(t=>t.id===task.id?task:t));taskError()});
+    setTaskDone(supabase,task.id,!task.done).then(()=>{if(!task.done)refreshProgress()}).catch(()=>{updateRemoteTasks(v=>v.map(t=>t.id===task.id?task:t));taskError()});
   };
   const removeTask=(task:Task)=>{
     if(!supabase||!userId){setLocalTasks(v=>v.filter(t=>t.id!==task.id));return}
@@ -270,8 +287,8 @@ export default function EvolvedApp(){
     deleteTask(supabase,task.id).catch(()=>{updateRemoteTasks(v=>[task,...v]);taskError()});
   };
 
-  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"عالمك النامي",en:"Your world"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"}};
-  const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId};
+  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"عالمك النامي",en:"Your world"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"}};
+  const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId,myLook:myProgress?{frame:myProgress.equipped.frame,effect:myProgress.equipped.effect}:undefined,notifyProgress:refreshProgress};
 
   if(screen==="boot")return <div className="boot"><div className="brand-mark large">هـ</div></div>;
   if(screen==="welcome")return <Welcome lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onAuth={(mode)=>{setAuthMode(mode);setWantsAuth(true)}} />;
@@ -290,7 +307,7 @@ export default function EvolvedApp(){
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
-  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"profile",icon:Settings},{key:"settings",icon:Settings}];
+  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings}];
   const navGo=(key:View)=>key==="focus"?enterFocus():key==="profile"?go({view:"profile",username:myProfile?.username||profile?.username||undefined}):go({view:key});
   const timerActive=timer.status==="running"||timer.status==="paused";
 
@@ -302,6 +319,7 @@ export default function EvolvedApp(){
       <div className="brand evolved-brand"><div className="brand-mark">هـ</div><span>{ar?"هَمّة":"Hama"}</span></div>
       <nav>{nav.map(item=>{const Icon=item.key==="profile"?null:item.icon;return <button key={item.key} className={view===item.key?"e-nav active":"e-nav"} onClick={()=>navGo(item.key)} aria-current={view===item.key?"page":undefined}>
         {Icon?<Icon size={18}/>:<Avatar path={myProfile?.avatar_path} glyph={myProfile?.avatar} name={myProfile?.username||profile?.username} userId={userId} size={20}/>}<span>{titles[item.key][lang]}</span>{item.badge?<b className="nav-count">{item.badge}</b>:null}</button>})}</nav>
+      <Slogan size="sm" showTranslation={false} className="rail-slogan"/>
       <button className="rail-player" onClick={()=>navGo("profile")}>
         <Avatar path={myProfile?.avatar_path} glyph={myProfile?.avatar||profile?.avatar} name={myProfile?.username||profile?.username} userId={userId} size={38} level={shownStats.level}/>
         <span><strong>{myProfile?.display_name||profile?.display_name||profile?.username||(ar?"مسافر":"Explorer")}</strong><XpBar xp={shownStats.totalXp} lang={lang} compact/></span>
@@ -318,15 +336,16 @@ export default function EvolvedApp(){
         </div></header>
       {syncError&&<p className="sync-error" role="alert">{syncError}<button onClick={()=>setSyncError("")} aria-label={ar?"إغلاق":"Dismiss"}><X size={14}/></button></p>}
       <div className="view-stage" key={view+(route.username||"")}>
-      {view==="home"&&<Dashboard lang={lang} me={myProfile} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
+      {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
       {view==="world"&&<WorldView lang={lang} stats={shownStats}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
       {view==="friends"&&<FriendsPage lang={lang} userId={userId} onIncomingCount={setIncoming}/>}
       {view==="leaderboard"&&<LeaderboardPage lang={lang} userId={userId}/>}
       {view==="discover"&&<DiscoverPage lang={lang} userId={userId}/>}
+      {view==="achievements"&&<AchievementsPage lang={lang} userId={userId} progress={myProgress} onChanged={refreshProgress}/>}
       {view==="profile"&&<ProfilePage lang={lang} username={route.username||null} userId={userId} onOwnProfileChanged={onOwnProfileChanged}/>}
-      {view==="settings"&&<SettingsView lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
+      {view==="settings"&&<SettingsView signedIn={signedIn} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
       </div>
     </main>
     <nav className="mobile-dock" aria-label={ar?"التنقل":"Navigation"}>
@@ -335,13 +354,14 @@ export default function EvolvedApp(){
     </nav>
     {mobileNav&&<div className="drawer-veil" onClick={()=>setMobileNav(false)}/>}
   </div>
+  <RewardCenter lang={lang} userId={userId} pulse={rewardPulse} paused={Boolean(showOverlaySummary)} onNewEvents={onRewardsArrived}/>
   {showOverlaySummary&&<div className="modal-veil summary-veil"><SessionSummary lang={lang} completion={completion} task={tasks.find(t=>t.id===completion.taskId)||null} onAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/></div>}
   </NavContext.Provider>
 }
 
 function Welcome({lang,setLang,theme,setTheme,onAuth}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;onAuth:(m:"signup"|"login")=>void}){
  const ar=lang=== "ar";
- return <main className="welcome"><div className="welcome-tools"><button onClick={()=>setLang(ar?"en":"ar")}><Languages size={16}/>{ar?"English":"العربية"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")} aria-label={ar?"تبديل المظهر":"Toggle theme"}>{theme=== "dark"?<Sun size={17}/>:<Moon size={17}/>}</button></div><section className="welcome-copy"><div className="welcome-brand"><div className="brand-mark large">هـ</div><strong>Hama | هَمّة</strong></div><p className="welcome-kicker">{ar?"رحلتك تبدأ بخطوة":"Your journey starts with one step"}</p><h1>{ar?"ابنِ عالمك بالتركيز":"Build a world through focus"}</h1><p className="welcome-desc">{ar?"حوّل وقت تركيزك إلى رحلة مرئية، مهام ذات معنى، ومجتمع يساندك.":"Turn focused time into a living world, meaningful tasks, and a community that keeps you accountable."}</p><div className="welcome-actions"><button className="primary-cta" onClick={()=>onAuth("signup")}>{ar?"إنشاء حساب":"Create account"}<ChevronRight size={18}/></button><button className="secondary-cta" onClick={()=>onAuth("login")}>{ar?"تسجيل الدخول":"Log in"}</button></div></section><section className="world-preview"><div className="sun-orb"/><div className="preview-skyline"><i/><i/><i/><i/><i/></div><div className="preview-land"><div className="campfire"><b/><span/></div><div className="preview-path"/><div className="preview-tree t1"/><div className="preview-tree t2"/><div className="preview-house"><i/><b/></div></div><div className="preview-level"><span>{ar?"المستوى 1":"Level 1"}</span><div><i/></div></div></section></main>
+ return <main className="welcome"><div className="welcome-tools"><button onClick={()=>setLang(ar?"en":"ar")}><Languages size={16}/>{ar?"English":"العربية"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")} aria-label={ar?"تبديل المظهر":"Toggle theme"}>{theme=== "dark"?<Sun size={17}/>:<Moon size={17}/>}</button></div><section className="welcome-copy"><div className="welcome-brand"><div className="brand-mark large">هـ</div><strong>Hama | هَمّة</strong></div><Slogan size="xl" lang={lang} className="welcome-slogan"/><p className="welcome-kicker">{ar?"رحلتك تبدأ بخطوة":"Your journey starts with one step"}</p><h1>{ar?"ابنِ عالمك بالتركيز":"Build a world through focus"}</h1><p className="welcome-desc">{ar?"حوّل وقت تركيزك إلى رحلة مرئية، مهام ذات معنى، ومجتمع يساندك.":"Turn focused time into a living world, meaningful tasks, and a community that keeps you accountable."}</p><div className="welcome-actions"><button className="primary-cta" onClick={()=>onAuth("signup")}>{ar?"إنشاء حساب":"Create account"}<ChevronRight size={18}/></button><button className="secondary-cta" onClick={()=>onAuth("login")}>{ar?"تسجيل الدخول":"Log in"}</button></div></section><section className="world-preview"><div className="sun-orb"/><div className="preview-skyline"><i/><i/><i/><i/><i/></div><div className="preview-land"><div className="campfire"><b/><span/></div><div className="preview-path"/><div className="preview-tree t1"/><div className="preview-tree t2"/><div className="preview-house"><i/><b/></div></div><div className="preview-level"><span>{ar?"المستوى 1":"Level 1"}</span><div><i/></div></div></section></main>
 }
 
 function AuthView({mode,lang,setMode,initialMessage,onBack,onSuccess}:{mode:"signup"|"login";lang:Language;setMode:(m:"signup"|"login")=>void;initialMessage:string;onBack:()=>void;onSuccess:()=>void}){
@@ -361,7 +381,7 @@ function AuthView({mode,lang,setMode,initialMessage,onBack,onSuccess}:{mode:"sig
   }finally{setBusy(false)}
  };
  const resetPassword=async()=>{if(!supabase||!email){setError(ar?"أدخل البريد الإلكتروني أولاً":"Enter your email first");return}setBusy(true);const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});setError(error?.message||(ar?"إذا كان البريد مسجلاً، فستصلك رسالة لإعادة التعيين.":"If that email is registered, a reset link is on its way."));setBusy(false)};
- return <main className="auth-screen"><button className="auth-back" onClick={onBack}>{ar?"→":"←"} {ar?"العودة":"Back"}</button><form className="auth-card" onSubmit={submit}><div className="brand evolved-brand"><div className="brand-mark">هـ</div><strong>Hama | هَمّة</strong></div><p className="auth-kicker">{mode=== "signup"?(ar?"ابدأ رحلتك":"Create your journey"):(ar?"مرحباً بعودتك":"Welcome back")}</p><h1>{mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in")}</h1>{mode=== "signup"&&<label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(sanitizeUsername(e.target.value))} placeholder="hamafocus" minLength={3} maxLength={24} autoComplete="username" required dir="ltr"/></label>}<label>{ar?"البريد الإلكتروني":"Email"}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required dir="ltr"/></label><label>{ar?"كلمة المرور":"Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} autoComplete={mode==="signup"?"new-password":"current-password"} required dir="ltr"/></label>{mode=== "signup"&&<label>{ar?"تأكيد كلمة المرور":"Confirm password"}<input type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} minLength={6} autoComplete="new-password" required dir="ltr"/></label>}{error&&<p className="auth-error" role="alert">{error}</p>}<button className="primary-cta auth-submit" disabled={busy}>{busy?(ar?"جارٍ التحميل…":"Loading…"):(mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in"))}</button>{mode=== "login"&&<button type="button" className="auth-switch" onClick={resetPassword}>{ar?"نسيت كلمة المرور؟":"Forgot password?"}</button>}<button type="button" className="auth-switch" onClick={()=>{setError("");setMode(mode=== "signup"?"login":"signup")}}>{mode=== "signup"?(ar?"لديك حساب؟ تسجيل الدخول":"Already have an account? Log in"):(ar?"مستخدم جديد؟ إنشاء حساب":"New here? Create account")}</button></form></main>
+ return <main className="auth-screen"><button className="auth-back" onClick={onBack}>{ar?"→":"←"} {ar?"العودة":"Back"}</button><form className="auth-card" onSubmit={submit}><div className="brand evolved-brand"><div className="brand-mark">هـ</div><strong>Hama | هَمّة</strong></div><Slogan size="sm" lang={lang} showTranslation={false} className="auth-slogan"/><p className="auth-kicker">{mode=== "signup"?(ar?"ابدأ رحلتك":"Create your journey"):(ar?"مرحباً بعودتك":"Welcome back")}</p><h1>{mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in")}</h1>{supabase&&<OAuthButtons lang={lang} onError={setError}/>}{mode=== "signup"&&<label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(sanitizeUsername(e.target.value))} placeholder="hamafocus" minLength={3} maxLength={24} autoComplete="username" required dir="ltr"/></label>}<label>{ar?"البريد الإلكتروني":"Email"}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required dir="ltr"/></label><label>{ar?"كلمة المرور":"Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} autoComplete={mode==="signup"?"new-password":"current-password"} required dir="ltr"/></label>{mode=== "signup"&&<label>{ar?"تأكيد كلمة المرور":"Confirm password"}<input type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} minLength={6} autoComplete="new-password" required dir="ltr"/></label>}{error&&<p className="auth-error" role="alert">{error}</p>}<button className="primary-cta auth-submit" disabled={busy}>{busy?(ar?"جارٍ التحميل…":"Loading…"):(mode=== "signup"?(ar?"إنشاء حساب":"Create account"):(ar?"تسجيل الدخول":"Log in"))}</button>{mode=== "login"&&<button type="button" className="auth-switch" onClick={resetPassword}>{ar?"نسيت كلمة المرور؟":"Forgot password?"}</button>}<button type="button" className="auth-switch" onClick={()=>{setError("");setMode(mode=== "signup"?"login":"signup")}}>{mode=== "signup"?(ar?"لديك حساب؟ تسجيل الدخول":"Already have an account? Log in"):(ar?"مستخدم جديد؟ إنشاء حساب":"New here? Create account")}</button></form></main>
 }
 
 function RecoveryView({lang,onDone}:{lang:Language;onDone:()=>void}){
@@ -400,10 +420,33 @@ function TasksView({tasks,onAdd,onToggle,onRemove,lang}:{tasks:Task[];onAdd:(tit
  {tasks.length?<><section className="glass-panel task-list-v2">{open.length?open.map(row):<p className="muted">{ar?"أنجزت كل شيء!":"All clear!"}</p>}</section>{done.length>0&&<section className="glass-panel task-list-v2 done-list"><h3 className="panel-h">{ar?"مُنجزة":"Completed"}</h3>{done.map(row)}</section>}</>
  :<div className="game-empty"><Check size={30}/><h3>{ar?"لا توجد مهام بعد":"No tasks yet"}</h3><p>{ar?"أضف مهمة ثم اخترها عند بدء جلسة تركيز.":"Add a task, then pick it when you start a focus session."}</p></div>}</div>}
 
-function SettingsView({lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
+function SettingsView({signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
 <section className="glass-panel setting-v2"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="seg-tabs small"><button className={lang=== "ar"?"on":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"on":""} onClick={()=>setLang("en")}>English</button></div></section>
 <section className="glass-panel setting-v2"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="seg-tabs small"><button className={theme=== "dark"?"on":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"on":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></section>
 {onPrivacy&&<section className="glass-panel setting-v2"><div><h3>{ar?"الخصوصية ولوحة المتصدرين":"Privacy & leaderboards"}</h3><p>{ar?"من يرى ملفك، وهل تظهر في الترتيب":"Who sees your profile and whether you appear in rankings"}</p></div><button className="btn-ghost" onClick={onPrivacy}>{ar?"تعديل من ملفك":"Edit in your profile"}<ChevronRight size={15} className="flip-rtl"/></button></section>}
 <section className="glass-panel setting-v2"><div><h3>{ar?"اختصارات لوحة المفاتيح":"Keyboard shortcuts"}</h3><p>{ar?"مسافة: تشغيل/إيقاف · F: وضع التركيز · N: مهمة جديدة · M: الصوت · Esc: خروج":"Space: start/pause · F: Focus Mode · N: new task · M: sound · Esc: exit"}</p></div></section>
+{signedIn&&supabase&&<ConnectedAccounts lang={lang}/>}
 {onSignOut&&<section className="glass-panel setting-v2"><div><h3>{ar?"الحساب":"Account"}</h3><p dir="ltr">{email}</p></div><button className="btn-ghost" onClick={onSignOut}><LogOut size={15}/>{ar?"تسجيل الخروج":"Sign out"}</button></section>}
 </div></div>}
+
+const GoogleLogo=()=><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>;
+const XLogo=()=><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>;
+const PROVIDER_LABEL:Record<OAuthProvider,{ar:string;en:string}>={google:{ar:"المتابعة باستخدام Google",en:"Continue with Google"},x:{ar:"المتابعة باستخدام X",en:"Continue with X"}};
+
+function OAuthButtons({lang,onError}:{lang:Language;onError:(m:string)=>void}){
+ const ar=lang==="ar";const [busy,setBusy]=useState<OAuthProvider|null>(null);
+ const go=async(provider:OAuthProvider)=>{if(!supabase)return;setBusy(provider);onError("");
+  try{await signInWithProvider(supabase,provider)}catch{setBusy(null);onError(ar?"تعذّر بدء تسجيل الدخول. تأكد من تفعيل هذا المزوّد ثم حاول مجدداً.":"Couldn't start sign-in. Make sure this provider is enabled, then try again.")}};
+ return <div className="oauth-block"><div className="oauth-buttons">
+  {(["google","x"] as OAuthProvider[]).map(p=><button key={p} type="button" className={`oauth-btn oauth-${p}`} disabled={busy!==null} onClick={()=>go(p)}>{busy===p?<span className="oauth-spinner" aria-hidden="true"/>:p==="google"?<GoogleLogo/>:<XLogo/>}<span>{busy===p?(ar?"جارٍ التحويل…":"Redirecting…"):PROVIDER_LABEL[p][lang]}</span></button>)}
+ </div><p className="oauth-or"><span>{ar?"أو بالبريد الإلكتروني":"or with email"}</span></p></div>
+}
+
+function ConnectedAccounts({lang}:{lang:Language}){
+ const ar=lang==="ar";const [linked,setLinked]=useState<string[]|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState<OAuthProvider|null>(null);
+ useEffect(()=>{if(!supabase)return;let active=true;linkedProviders(supabase).then(l=>{if(active)setLinked(l)}).catch(()=>{if(active)setLinked([])});return()=>{active=false}},[]);
+ const link=async(p:OAuthProvider)=>{if(!supabase)return;setBusy(p);setError("");try{await linkProvider(supabase,p)}catch{setBusy(null);setError(ar?"تعذّر الربط. قد يكون الربط اليدوي غير مفعّل في إعدادات المصادقة.":"Couldn't link. Manual identity linking may be disabled in Supabase Auth settings.")}};
+ return <section className="glass-panel setting-v2"><div><h3>{ar?"الحسابات المرتبطة":"Connected accounts"}</h3><p>{ar?"سجّل الدخول بأي حساب مرتبط. الحسابات التي تحمل نفس البريد الموثّق تُربط تلقائياً.":"Sign in with any linked account. Accounts with the same verified email are linked automatically."}</p>{error&&<p className="form-error">{error}</p>}</div>
+  <div className="linked-list">{(["google","x"] as OAuthProvider[]).map(p=>{const on=linked?.includes(p)||(p==="x"&&linked?.includes("twitter"));return <div key={p} className={`linked-item ${on?"on":""}`}>{p==="google"?<GoogleLogo/>:<XLogo/>}<span>{p==="google"?"Google":"X"}</span>
+   {linked===null?<small>…</small>:on?<small className="linked-ok"><Check size={13}/>{ar?"مرتبط":"Linked"}</small>:<button className="btn-ghost" disabled={busy!==null} onClick={()=>link(p)}>{busy===p?(ar?"جارٍ التحويل…":"Redirecting…"):(ar?"ربط":"Link")}</button>}</div>})}</div></section>
+}

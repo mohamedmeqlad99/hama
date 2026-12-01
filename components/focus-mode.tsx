@@ -7,12 +7,15 @@ import { TimerMode, TimerState } from "@/lib/timer";
 import { EnvironmentId, environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments, ENVIRONMENTS, xpForSession } from "@/lib/progress";
 import { AmbientKind, AmbientPlayer } from "@/lib/ambient";
 import { Task } from "@/lib/hama-data";
-import { AchievementBadge, LevelBadge, XpBar } from "@/components/game-ui";
+import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-ui";
+import { describeEvent } from "@/components/achievements-page";
+import { rewardName } from "@/lib/rewards";
 
 export interface CompletionResult {
   xp: number; level: number; previous_level: number; total_xp: number; streak: number;
   achievements: string[]; task_id: string | null; task_sessions: number; today_seconds: number;
   duration_seconds: number; stage: number; previous_stage: number;
+  events?: import("@/lib/progression-data").RewardEvent[]; previous_total_xp?: number;
 }
 export interface Completion { duration: number; taskId: string | null; result: CompletionResult | null; pending: boolean; failed: boolean; local?: boolean }
 
@@ -151,6 +154,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, tasks,
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       <div className="fw-time" aria-live="off">{time}</div>
       {isFocus && task && state !== "idle" && <p className="fw-task"><Flame size={14}/>{task.title}</p>}
+      {state === "idle" && isFocus && <Slogan size="sm" lang={lang} showTranslation={false} className="fw-slogan"/>}
       {state === "idle" && isFocus && <div className="fw-setup">
         <label className="fw-task-pick"><span>{ar ? "على ماذا ستعمل؟" : "What will you work on?"}</span>
           <select value={taskId || ""} onChange={e => onSelectTask(e.target.value || null)}>
@@ -210,6 +214,15 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
   const xp = useCountUp(r?.xp || 0, Boolean(r));
   const leveledUp = r ? r.level > r.previous_level : false;
   const newEnvs = r ? environmentsUnlockedBetween(r.previous_level, r.level) : [];
+  const events = r?.events || [];
+  const XP_KINDS = ["focus", "streak", "group", "task", "quest", "quest_clear", "achievement"] as const;
+  const breakdown = XP_KINDS.map(kind => ({ kind, xp: events.filter(e => e.kind === kind).reduce((sum, e) => sum + e.xp, 0) })).filter(b => b.xp > 0);
+  const questsDone = events.filter(e => e.kind === "quest" || e.kind === "quest_clear");
+  const unlocks = events.filter(e => e.kind === "unlock");
+  const BREAKDOWN_LABEL: Record<(typeof XP_KINDS)[number], { ar: string; en: string }> = {
+    focus: { ar: "التركيز", en: "Focus" }, streak: { ar: "السلسلة", en: "Streak" }, group: { ar: "جماعي", en: "Group" }, task: { ar: "مهمة", en: "Task" },
+    quest: { ar: "مهام", en: "Quests" }, quest_clear: { ar: "إنجاز اليوم", en: "Daily clear" }, achievement: { ar: "إنجازات", en: "Achievements" },
+  };
   const stageUp = r ? r.stage > r.previous_stage : false;
   const today = r?.today_seconds ?? 0;
   const lp = r ? levelProgress(r.total_xp) : null;
@@ -226,6 +239,7 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
 
     {r && <>
       <div className="ss-xp" dir="ltr"><Sparkles size={18}/><b>+{xp}</b><span>XP</span></div>
+      {breakdown.length > 1 && <div className="ss-breakdown">{breakdown.map(b => <span key={b.kind}>{BREAKDOWN_LABEL[b.kind][lang]} <b dir="ltr">+{b.xp}</b></span>)}</div>}
       {r.xp === 0 && <p className="ss-note">{ar ? "الجلسات الأقصر من 5 دقائق لا تمنح XP." : "Sessions under 5 minutes don't earn XP."}</p>}
       {lp && <div className="ss-level"><LevelBadge level={lp.level}/><XpBar xp={r.total_xp} lang={lang}/></div>}
       <div className="ss-stats">
@@ -234,10 +248,12 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
         {task && <div><small>{ar ? "المهمة" : "Task"}</small><b>{task.title}</b><span className="ss-task-meta">{ar ? `${r.task_sessions} جلسة على هذه المهمة` : `${r.task_sessions} session${r.task_sessions === 1 ? "" : "s"} on this task`}</span>
           {!task.done && <button className="ss-task-done" onClick={() => onCompleteTask(task)}><Check size={14}/>{ar ? "تمت المهمة" : "Mark done"}</button>}</div>}
       </div>
-      {(r.achievements.length > 0 || newEnvs.length > 0 || stageUp) && <div className="ss-rewards">
+      {(r.achievements.length > 0 || newEnvs.length > 0 || stageUp || questsDone.length > 0 || unlocks.length > 0) && <div className="ss-rewards">
         <h3>{ar ? "مكافآت جديدة" : "New rewards"}</h3>
         <div>
           {r.achievements.map(code => <AchievementBadge key={code} code={code} lang={lang}/>)}
+          {questsDone.map(e => { const d = describeEvent(e, lang); return <div key={e.id} className="ss-unlock"><d.icon size={18}/><div><strong>{d.title}</strong><small>{d.sub} · <span dir="ltr">+{e.xp} XP</span></small></div></div>; })}
+          {unlocks.map(e => <div key={e.id} className={`ss-unlock r-${String(e.data.rarity || "common")}`}><Sparkles size={18}/><div><strong>{rewardName(e.key, lang)}</strong><small>{ar ? "مكافأة جديدة في مجموعتك" : "New in your collection"}</small></div></div>)}
           {newEnvs.map(id => <div key={id} className="ss-unlock"><span className={`fw-env-dot env-${id} on`}/><div><strong>{ENV_NAMES[id][lang]}</strong><small>{ar ? "بيئة تركيز جديدة" : "New focus environment"}</small></div></div>)}
           {stageUp && <div className="ss-unlock"><Home size={18}/><div><strong>{STAGE_NAMES[lang][r.stage - 1]}</strong><small>{ar ? "عالمك يكبر" : "Your world grew"}</small></div></div>}
         </div>
