@@ -5,7 +5,7 @@ import { initialAuthUrl, supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { createTimerState, isFreshFocusStart, needsCompletionRecord, nextMode, pauseTimer, resetTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
 import { isValidUsername, readAuthRedirectError, resolveScreen, sanitizeUsername } from "@/lib/auth-flow";
-import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, xpForSession } from "@/lib/progress";
+import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, weekChart, xpForSession } from "@/lib/progress";
 import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetchTasks, insertTask, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
@@ -309,6 +309,7 @@ export default function EvolvedApp(){
     sessions:todaySessions.length,
     xp:myProgress?myProgress.recent.filter(e=>isToday(e.created_at)).reduce((sum,e)=>sum+e.xp,0):todaySessions.reduce((sum,x)=>sum+xpForSession(x.seconds),0),
     streak:myProfile?.stats?.current_streak??myProgress?.streak??streakDays(shownStats.sessions),
+    week:weekChart(shownStats.sessions,ar?"ar":"en"),
   };
   if(view==="focus")return <NavContext.Provider value={navCtx}>
     <FocusMode lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
