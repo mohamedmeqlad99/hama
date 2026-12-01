@@ -989,3 +989,5 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .public-brand .brand-mark { --bm: 38px; }
 .boot .brand-mark { --bm: 88px; }
 :root[data-theme="light"] .brand-mark { box-shadow: 0 0 0 1px rgba(196, 134, 27, .3), 0 6px 18px -8px rgba(12, 18, 48, .45); }
+.fw-goal-ring .ring-time { display: flex; align-items: baseline; gap: 2px; direction: inherit; white-space: nowrap; }
+.fw-goal-ring .ring-time i { font-style: normal; font-size: .55em; color: #cfd5ee; margin-inline: 1px 3px; font-family: var(--font-body); }
