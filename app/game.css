@@ -978,3 +978,14 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
   .fw-stats-chart { height: 180px; }
   .fw-stats-slogan { padding-inline: 34px; }
 }
+
+/* ---------------------------------------------------------------- brand mark: «هـ» in Aref Ruqaa + star (matches app/icon) */
+.brand-mark { --bm: 36px; position: relative; flex: none; width: var(--bm); height: var(--bm); border-radius: 22%; overflow: hidden; display: grid; place-items: center;
+  background: #0c1230; color: #f3c36b; box-shadow: 0 0 0 1px rgba(243, 195, 107, .25), 0 6px 18px -8px rgba(243, 195, 107, .55);
+  font-family: var(--font-logo), "Aref Ruqaa", serif; font-weight: 700; font-size: calc(var(--bm) * .86); line-height: 1; padding-top: calc(var(--bm) * .2); }
+.brand-mark::before { content: ""; position: absolute; top: 10%; left: 50%; width: 17%; aspect-ratio: 1; transform: translateX(-50%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 0 L25 15 L40 20 L25 25 L20 40 L15 25 L0 20 L15 15 Z' fill='%23ffe7a8'/%3E%3C/svg%3E") center / contain no-repeat; }
+.brand-mark.large { --bm: 72px; }
+.public-brand .brand-mark { --bm: 38px; }
+.boot .brand-mark { --bm: 88px; }
+:root[data-theme="light"] .brand-mark { box-shadow: 0 0 0 1px rgba(196, 134, 27, .3), 0 6px 18px -8px rgba(12, 18, 48, .45); }
