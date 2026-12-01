@@ -2,7 +2,7 @@
 
 import { PointerEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, Camera, Check, Clock3, Flame, Hourglass, ImageOff, Lock, Pencil, Target, Trophy, UserCheck, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Camera, Check, Clock3, Flame, Gem, Hourglass, ImageOff, Lock, Palette, Pencil, Star, Target, Trophy, UserCheck, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
@@ -13,7 +13,8 @@ import {
   cancelFriendRequest, FullProfile, getMyProfile, getProfile, ProfileSettings, Relationship, removeAvatar, removeFriend, replaceAvatar,
   respondFriendRequest, sendFriendRequest, updateProfile,
 } from "@/lib/social-data";
-import { AchievementBadge, Avatar, displayName, LevelBadge, SignInRequired, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { AchievementBadge, Avatar, displayName, LevelBadge, RarityTag, SignInRequired, TitleTag, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { getProfileExtras, ProfileExtras } from "@/lib/progression-data";
 
 type Tab = "overview" | "stats" | "achievements" | "activity" | "world" | "groups";
 
@@ -27,6 +28,15 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
   const [tab, setTab] = useState<Tab>("overview");
   const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
+  const [extras, setExtras] = useState<{ key: string; data: ProfileExtras | null } | null>(null);
+  const extrasKey = profile?.username || null;
+
+  useEffect(() => {
+    if (!supabase || !extrasKey) return;
+    let active = true;
+    getProfileExtras(supabase, extrasKey).then(data => { if (active) setExtras({ key: extrasKey, data }); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [extrasKey, version]);
 
   useEffect(() => {
     if (!supabase || !userId) return;
@@ -43,6 +53,7 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
   if (state === "error" || !profile) return <div className="game-page"><div className="game-empty"><h3>{ar ? "تعذّر تحميل الملف الشخصي" : "Couldn't load this profile"}</h3><button className="btn-glow" onClick={() => setVersion(v => v + 1)}>{ar ? "إعادة المحاولة" : "Try again"}</button></div></div>;
 
   const self = profile.relationship === "self";
+  const ex = extras && extras.key === profile.username ? extras.data : null;
   const lp = levelProgress(profile.total_xp);
   const tabs: { key: Tab; label: string; show: boolean }[] = [
     { key: "overview", label: ar ? "نظرة عامة" : "Overview", show: true },
@@ -56,16 +67,16 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
   const joined = new Date(profile.joined_at).toLocaleDateString(ar ? "ar" : "en", { year: "numeric", month: "long" });
 
   return <div className="game-page profile-v2">
-    <section className={`hero-card profile-hero-v2 stage-${profile.world.stage}`}>
+    <section className={`hero-card profile-hero-v2 stage-${profile.world.stage} ${ex?.background || ""}`}>
       <div className="phv-glow" aria-hidden="true"/>
       <div className="phv-avatar">
-        <Avatar path={profile.avatar_path} glyph={profile.avatar} name={profile.username} userId={profile.id} size={116}/>
+        <Avatar path={profile.avatar_path} glyph={profile.avatar} name={profile.username} userId={profile.id} size={116} frame={profile.frame} effect={profile.effect}/>
         <LevelBadge level={lp.level} large/>
         {profile.focusing ? <span className="presence focusing" title={ar ? "يركّز الآن" : "Focusing now"}/> : profile.online ? <span className="presence online" title={ar ? "متصل" : "Online"}/> : null}
       </div>
       <div className="phv-main">
-        <p className="phv-title">{levelTitle(lp.level, lang)}{profile.focusing ? <b className="chip focusing">{ar ? "يركّز الآن" : "Focusing now"}</b> : profile.online ? <b className="chip online">{ar ? "متصل" : "Online"}</b> : null}</p>
-        <h1>{displayName(profile, ar)}</h1>
+        <p className="phv-title">{profile.title ? <TitleTag code={profile.title} lang={lang}/> : levelTitle(lp.level, lang)}{profile.focusing ? <b className="chip focusing">{ar ? "يركّز الآن" : "Focusing now"}</b> : profile.online ? <b className="chip online">{ar ? "متصل" : "Online"}</b> : null}</p>
+        <h1 className={`name-text ${profile.name_effect || ""}`}>{displayName(profile, ar)}</h1>
         <p className="phv-handle"><bdi>@{profile.username}</bdi></p>
         {profile.bio && <p className="phv-bio">{profile.bio}</p>}
         <div className="phv-meta">
@@ -76,7 +87,7 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
         <XpBar xp={profile.total_xp} lang={lang}/>
       </div>
       <div className="phv-actions">
-        {self ? <button className="btn-glow" onClick={() => setEditing(true)}><Pencil size={15}/>{ar ? "تعديل الملف" : "Edit profile"}</button>
+        {self ? <div className="self-actions"><button className="btn-glow" onClick={() => setEditing(true)}><Pencil size={15}/>{ar ? "تعديل الملف" : "Edit profile"}</button><button className="btn-ghost" onClick={() => go({ view: "achievements" })}><Palette size={15}/>{ar ? "تخصيص ومجموعة" : "Customize & collection"}</button></div>
           : <FriendshipActions lang={lang} profile={profile} onChange={relationship => setProfile(p => p && { ...p, relationship, friend_count: p.friend_count + (relationship === "friends" ? 1 : p.relationship === "friends" ? -1 : 0) })} onRefresh={() => setVersion(v => v + 1)}/>}
       </div>
     </section>
@@ -85,8 +96,14 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
 
     <nav className="seg-tabs" role="tablist">{tabs.filter(t => t.show).map(t => <button key={t.key} role="tab" aria-selected={activeTab === t.key} className={activeTab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>{t.label}</button>)}</nav>
 
+    {activeTab === "overview" && ex?.showcase && ex.showcase.length > 0 && <section className={`glass-panel showcase ${ex.layout || "layout_grid"}`}>
+      <h3 className="panel-h"><Star size={16}/>{ar ? "معرض الإنجازات" : "Showcase"}{ex.achievement_count !== null && <span className="panel-count">{ex.achievement_count}/{ACHIEVEMENTS.length}</span>}</h3>
+      <div className="showcase-items">{ex.showcase.map(a => <div key={a.code} className={`showcase-item r-${a.rarity}`}><AchievementBadge code={a.code} lang={lang} unlockedAt={a.unlocked_at}/><RarityTag rarity={a.rarity} lang={lang}/></div>)}</div>
+    </section>}
     {activeTab === "overview" && <div className="profile-grid">
       {profile.stats && <StatPanel lang={lang} profile={profile}/>}
+      {ex?.rare && ex.rare.length > 0 && <section className="glass-panel"><h3 className="panel-h"><Gem size={16}/>{ar ? "إنجازات نادرة" : "Rare achievements"}</h3>
+        <div className="achievement-row">{ex.rare.slice(0, 4).map(a => <AchievementBadge key={a.code} code={a.code} lang={lang} unlockedAt={a.unlocked_at}/>)}</div></section>}
       {profile.achievements && <section className="glass-panel"><h3 className="panel-h"><Trophy size={16}/>{ar ? "أحدث الإنجازات" : "Latest achievements"}</h3>
         {profile.achievements.length ? <div className="achievement-row">{profile.achievements.slice(0, 4).map(a => <AchievementBadge key={a.code} code={a.code} lang={lang} unlockedAt={a.unlocked_at}/>)}</div> : <p className="muted">{ar ? "لا إنجازات بعد" : "No achievements yet"}</p>}
       </section>}
@@ -141,10 +158,12 @@ function FriendshipActions({ lang, profile, onChange, onRefresh }: { lang: Langu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const { notifyProgress } = useNav();
   const run = async (action: () => Promise<Relationship>) => {
     if (!supabase) return;
     setBusy(true); setError("");
-    try { onChange(await action()); } catch { setError(ar ? "تعذّر تنفيذ الطلب" : "Couldn't complete that"); onRefresh(); } finally { setBusy(false); setConfirmRemove(false); }
+    // Friend milestones are evaluated server-side on accept/remove; refresh the reward feed.
+    try { onChange(await action()); notifyProgress?.(); } catch { setError(ar ? "تعذّر تنفيذ الطلب" : "Couldn't complete that"); onRefresh(); } finally { setBusy(false); setConfirmRemove(false); }
   };
   const c = supabase!;
   const r = profile.relationship;

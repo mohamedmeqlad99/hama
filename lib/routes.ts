@@ -1,7 +1,7 @@
 // Client-side routes. Every path renders the same app shell (app/[[...slug]]);
 // the shell maps the path to a view so profiles and boards are linkable.
 
-export const VIEWS = ["home", "focus", "world", "tasks", "groups", "friends", "leaderboard", "discover", "profile", "settings"] as const;
+export const VIEWS = ["home", "focus", "world", "tasks", "groups", "friends", "leaderboard", "discover", "achievements", "profile", "settings"] as const;
 export type View = (typeof VIEWS)[number];
 export interface Route { view: View; username?: string }
 

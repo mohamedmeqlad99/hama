@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { levelForXp, localStats, minutesOnDay, stageForMinutes, streakDays, weekChart, xpForSession } from "./progress";
+import { levelForXp, xpForLevel, localStats, minutesOnDay, stageForMinutes, streakDays, weekChart, xpForSession } from "./progress";
 
 const at = (iso: string, minutes: number) => ({ startedAt: iso, seconds: minutes * 60 });
 
 describe("progression rules (mirror apply_focus_rewards in SQL)", () => {
-  it("levels every 500 XP", () => {
-    expect(levelForXp(0)).toBe(1);
-    expect(levelForXp(499)).toBe(1);
-    expect(levelForXp(500)).toBe(2);
-    expect(levelForXp(-10)).toBe(1);
+  it("uses a rising level curve (matches SQL level_for_xp)", () => {
+    expect([0, 199, 200, 499, 500, 5399, 5400, -10].map(levelForXp)).toEqual([1, 1, 2, 2, 3, 9, 10, 1]);
+    expect([1, 2, 3, 10].map(xpForLevel)).toEqual([0, 200, 500, 5400]);
+    for (let l = 1; l <= 200; l++) { expect(levelForXp(xpForLevel(l))).toBe(l); expect(levelForXp(xpForLevel(l + 1) - 1)).toBe(l); }
   });
 
   it("uses the 5/20/50/100 hour journey thresholds", () => {

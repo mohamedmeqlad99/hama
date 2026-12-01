@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments } from "./progress";
 import { parseRoute, routePath, sameRoute } from "./routes";
 import { avatarObjectPath, cropRect, validateAvatarDimensions, validateAvatarFile } from "./avatar-image";
-import { ACHIEVEMENTS } from "./achievements";
 
 describe("level progress", () => {
   it("splits XP into level and progress", () => {
-    expect(levelProgress(0)).toEqual({ level: 1, into: 0, needed: 500, pct: 0 });
-    expect(levelProgress(1250)).toEqual({ level: 3, into: 250, needed: 500, pct: 0.5 });
+    expect(levelProgress(0)).toEqual({ level: 1, into: 0, needed: 200, pct: 0 });
+    expect(levelProgress(650)).toEqual({ level: 3, into: 150, needed: 400, pct: 0.375 });
   });
   it("unlocks environments by level", () => {
     expect(unlockedEnvironments(1)).toEqual(["night"]);
@@ -62,12 +61,6 @@ describe("avatar validation", () => {
   });
 });
 
-describe("achievement display data", () => {
-  it("covers every code seeded in the migration", () => {
-    const seeded = ["first_focus", "sessions_10", "sessions_50", "sessions_100", "hours_10", "hours_50", "hours_100", "streak_3", "streak_7", "streak_30", "level_5", "level_10", "marathon"];
-    expect(ACHIEVEMENTS.map(a => a.code).sort()).toEqual(seeded.sort());
-  });
-});
 
 import { heatmapGrid, levelTitle, todayIn } from "./progress";
 describe("profile helpers", () => {

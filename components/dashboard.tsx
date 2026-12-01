@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, CirclePlus, Flame, Play, Sparkles, Target, Trophy, Users } from "lucide-react";
+import { Award, Check, ChevronLeft, ChevronRight, CirclePlus, Flame, Play, Sparkles, Swords, Target, Trophy, Users } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
@@ -9,14 +9,16 @@ import { TimerState } from "@/lib/timer";
 import { formatDuration, levelProgress, levelTitle, minutesOnDay, Stats, streakDays, weekChart } from "@/lib/progress";
 import { Task } from "@/lib/hama-data";
 import { FriendEntry, friendsOverview, FullProfile } from "@/lib/social-data";
-import { Avatar, displayName, LevelBadge, ProfileLink, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { AchievementBadge, Avatar, displayName, LevelBadge, ProfileLink, Slogan, TitleTag, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { describeEvent, metricValue, nextAchievements, QuestCard } from "@/components/achievements-page";
+import { achievementInfo } from "@/lib/achievements";
 import { LeaderboardPage } from "@/components/community-pages";
 import { DAILY_GOAL_SECONDS } from "@/components/focus-mode";
 
 const sameDay = (iso: string | null, day = new Date()) => !!iso && new Date(iso).toDateString() === day.toDateString();
 
-export function Dashboard({ lang, me, stats, statsLoading, timer, time, userId, tasks, onAdd, onToggleTask, onEnterFocus }: {
-  lang: Language; me: FullProfile | null; stats: Stats; statsLoading: boolean; timer: TimerState; time: string; userId: string | null;
+export function Dashboard({ lang, me, progress, stats, statsLoading, timer, time, userId, tasks, onAdd, onToggleTask, onEnterFocus }: {
+  lang: Language; me: FullProfile | null; progress: import("@/lib/progression-data").Progress | null; stats: Stats; statsLoading: boolean; timer: TimerState; time: string; userId: string | null;
   tasks: Task[]; onAdd: (title: string) => void; onToggleTask: (task: Task) => void; onEnterFocus: () => void;
 }) {
   const ar = lang === "ar";
@@ -58,8 +60,10 @@ export function Dashboard({ lang, me, stats, statsLoading, timer, time, userId, 
         <LevelBadge level={lp.level} large/>
       </ProfileLink>
       <div className="hub-id">
-        <p>{levelTitle(lp.level, lang)}</p>
+        {!progress?.equipped.title && <p>{levelTitle(lp.level, lang)}</p>}
         <h1>{ar ? `أهلاً، ${displayName(me, ar)}` : `Welcome back, ${displayName(me, ar)}`}</h1>
+        {progress?.equipped.title && <TitleTag code={progress.equipped.title} lang={lang}/>}
+        <Slogan size="md" lang={lang} showTranslation={false} className="hub-slogan"/>
         <XpBar xp={stats.totalXp} lang={lang}/>
       </div>
       <div className="hub-vitals">
@@ -81,14 +85,21 @@ export function Dashboard({ lang, me, stats, statsLoading, timer, time, userId, 
         </div>
       </section>
 
-      {/* 3 + 4. Daily progression & quests */}
+      {/* 3 + 4. Daily progression & quests (server-assigned when signed in) */}
       <section className="glass-panel quests-v2">
-        <h3 className="panel-h"><Target size={16}/>{ar ? "مهام اليوم" : "Daily quests"}<span className="panel-count">{questsDone}/{quests.length}</span></h3>
-        {quests.map(q => <div key={q.label} className={`quest-v2 ${q.value >= q.max ? "done" : ""}`}>
-          <span className="qv-icon">{q.value >= q.max ? <Check size={15}/> : <q.icon size={15}/>}</span>
-          <div><b>{q.label}</b><div className="qv-track"><i style={{ width: `${Math.min(100, q.value / q.max * 100)}%` }}/></div></div>
-          <small>{Math.min(q.value, q.max)}/{q.max}</small>
-        </div>)}
+        {progress ? <>
+          <h3 className="panel-h"><Target size={16}/>{ar ? "مهام اليوم" : "Daily quests"}<span className="panel-count">{progress.quests.filter(q => q.period === "daily" && q.completed).length}/{progress.quests.filter(q => q.period === "daily").length}</span></h3>
+          {progress.quests.filter(q => q.period === "daily").map(q => <QuestCard key={q.code} q={q} lang={lang}/>)}
+          <h3 className="panel-h sub"><Swords size={15}/>{ar ? "تحدّي الأسبوع" : "Weekly challenge"}<button className="link-btn" onClick={() => go({ view: "achievements" })}>{ar ? "الكل" : "All"}</button></h3>
+          {progress.quests.filter(q => q.period === "weekly").slice(0, 1).map(q => <QuestCard key={q.code} q={q} lang={lang}/>)}
+        </> : <>
+          <h3 className="panel-h"><Target size={16}/>{ar ? "مهام اليوم" : "Daily quests"}<span className="panel-count">{questsDone}/{quests.length}</span></h3>
+          {quests.map(q => <div key={q.label} className={`quest-v2 ${q.value >= q.max ? "done" : ""}`}>
+            <span className="qv-icon">{q.value >= q.max ? <Check size={15}/> : <q.icon size={15}/>}</span>
+            <div><b>{q.label}</b><div className="qv-track"><i style={{ width: `${Math.min(100, q.value / q.max * 100)}%` }}/></div></div>
+            <small>{Math.min(q.value, q.max)}/{q.max}</small>
+          </div>)}
+        </>}
         <p className="muted small">{ar ? `اليوم: ${formatDuration(todaySeconds, lang)} · ${sessionsToday} جلسة` : `Today: ${formatDuration(todaySeconds, lang)} · ${sessionsToday} session${sessionsToday === 1 ? "" : "s"}`}</p>
       </section>
 
@@ -119,6 +130,18 @@ export function Dashboard({ lang, me, stats, statsLoading, timer, time, userId, 
         {tasks.filter(t => !t.done).length === 0 ? <p className="muted small">{ar ? "لا مهام معلّقة" : "No pending tasks"}</p>
           : tasks.filter(t => !t.done).slice(0, 4).map(task => <div className="task-v2" key={task.id}><button onClick={() => onToggleTask(task)} aria-label={task.title} aria-pressed={task.done}/><span>{task.title}</span></div>)}
       </section>
+
+      {/* Next unlocks + recent rewards */}
+      {progress && <section className="glass-panel hub-rewards">
+        <h3 className="panel-h"><Award size={16}/>{ar ? "الإنجاز التالي" : "Next unlock"}<button className="link-btn" onClick={() => go({ view: "achievements" })}>{ar ? "الإنجازات" : "Achievements"}</button></h3>
+        {nextAchievements(progress.achievements, 2).map(a => { const info = achievementInfo(a.code)!; return <div key={a.code} className="next-unlock">
+          <AchievementBadge code={a.code} lang={lang} locked showText={false}/>
+          <div><b>{ar ? info.ar : info.en}</b><div className="qv-track"><i style={{ width: `${Math.min(100, ((a.value || 0) / a.threshold) * 100)}%` }}/></div><small>{metricValue(a.metric, a.value || 0, lang)} / {metricValue(a.metric, a.threshold, lang)} · <span dir="ltr">+{a.xp} XP</span></small></div>
+        </div>; })}
+        <h3 className="panel-h sub"><Sparkles size={15}/>{ar ? "آخر المكافآت" : "Recent rewards"}</h3>
+        {progress.recent.length ? <ul className="mini-history">{progress.recent.slice(0, 4).map(e => { const d = describeEvent(e, lang); return <li key={e.id} className={`tone-${d.tone}`}><d.icon size={14}/><span>{d.title}</span>{e.xp > 0 && <b dir="ltr">+{e.xp}</b>}</li>; })}</ul>
+          : <p className="muted small">{ar ? "أكمل جلسة لتبدأ بجمع المكافآت." : "Complete a session to start collecting rewards."}</p>}
+      </section>}
 
       {/* 9. Statistics */}
       <section className="glass-panel hub-chart">
