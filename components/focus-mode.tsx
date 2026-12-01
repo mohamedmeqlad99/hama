@@ -319,6 +319,7 @@ function StatsOverlay({ lang, today, level, totalXp, onClose }: { lang: Language
   const ar = lang === "ar";
   const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
   const pct = Math.min(1, today.seconds / DAILY_GOAL_SECONDS);
+  const totalMinutes = Math.floor(today.seconds / 60), hours = Math.floor(totalMinutes / 60), minutes = totalMinutes % 60;
   const weekMinutes = today.week.reduce((sum, d) => sum + d.v, 0);
   const activeDays = today.week.filter(d => d.v > 0).length;
   const best = today.week.reduce((b, d) => (d.v > b.v ? d : b), today.week[0] || { name: "", v: 0 });
@@ -328,9 +329,12 @@ function StatsOverlay({ lang, today, level, totalXp, onClose }: { lang: Language
       <button className="fw-icon fw-stats-close" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"}><X size={18}/></button>
       <Slogan size="lg" lang={lang} className="fw-stats-slogan"/>
       <div className="fw-stats-top">
-        <div className="fw-goal-ring" role="img" aria-label={ar ? `هدف اليوم ${Math.round(pct * 100)}٪` : `Daily goal ${Math.round(pct * 100)}%`}>
+        <div className="fw-goal-ring" role="img" aria-label={ar ? `إجمالي التركيز اليوم: ${n(hours)} ساعة و${n(minutes)} دقيقة` : `Total focus today: ${hours} hours ${minutes} minutes`}>
           <svg viewBox="0 0 128 128"><circle cx="64" cy="64" r={R} className="ring-bg"/><circle cx="64" cy="64" r={R} className="ring-fg" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - pct) }}/></svg>
-          <div><b>{formatDuration(today.seconds, lang)}</b><small>{ar ? "من هدف ساعة" : "of 1h goal"}</small></div>
+          <div>
+            <b className="ring-time">{ar ? <>{n(hours)}<i>س</i> {n(minutes)}<i>د</i></> : <>{hours}<i>h</i> {minutes}<i>m</i></>}</b>
+            <small>{ar ? "إجمالي التركيز اليوم" : "total focus today"}</small>
+          </div>
         </div>
         <div className="fw-stats-tiles">
           <div><Target size={18}/><b>{n(today.sessions)}</b><small>{ar ? "جلسات اليوم" : "sessions today"}</small></div>
