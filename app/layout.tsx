@@ -10,6 +10,8 @@ const display = Space_Grotesk({ subsets: ["latin"], weight: ["500", "700"], vari
 export const metadata: Metadata = {
   title: "Hama | هَمّة",
   description: "Focus deeper. Achieve more.",
+  // Google Search Console ownership check (HTML tag method), set in Vercel env.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
 };
 
 export const viewport: Viewport = { themeColor: "#070a14", width: "device-width", initialScale: 1, viewportFit: "cover" };
