@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock3, Coffee, Flame, Home, LogOut, Target, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import { Check, Clock3, Coffee, Crown, Flame, Home, LogOut, Maximize2, Target, X, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
 import { Language } from "@/lib/i18n";
 import { TimerMode, TimerState } from "@/lib/timer";
 import { EnvironmentId, environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments, ENVIRONMENTS, xpForSession } from "@/lib/progress";
@@ -9,6 +9,7 @@ import { AmbientKind, AmbientPlayer } from "@/lib/ambient";
 import { MAX_FOCUS_MINUTES, MIN_FOCUS_MINUTES, parseMinutes } from "@/lib/focus-input";
 import { Task } from "@/lib/hama-data";
 import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-ui";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
 
@@ -48,7 +49,7 @@ const arcPoint = (p: number) => {
 };
 const ARC_PATH = `M ${ARC.cx - ARC.rx} ${ARC.cy} A ${ARC.rx} ${ARC.ry} 0 0 1 ${ARC.cx} ${ARC.cy - ARC.ry}`;
 
-export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number }
+export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number; week: { name: string; v: number }[] }
 
 export function FocusMode({ lang, timer, time, durations, level, totalXp, today, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
   completion, onSummaryAction, onCompleteTask }: {
@@ -65,6 +66,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
   const [volume, setVolume] = useState(() => readPref("hama.focus.volume", 0.6));
   const [soundOpen, setSoundOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const player = useRef<AmbientPlayer | null>(null);
   const soundRef = useRef(sound);
   useEffect(() => { soundRef.current = sound; }, [sound]);
@@ -95,7 +97,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) return;
-      if (e.key === "Escape") { if (confirmEnd) setConfirmEnd(false); else if (soundOpen) setSoundOpen(false); else onExit(); }
+      if (e.key === "Escape") { if (statsOpen) setStatsOpen(false); else if (confirmEnd) setConfirmEnd(false); else if (soundOpen) setSoundOpen(false); else onExit(); }
       if (e.key.toLowerCase() === "m") {
         if (soundRef.current === "off") setSound(readPref<AmbientKind>("hama.focus.lastSound", "rain"));
         else { try { localStorage.setItem("hama.focus.lastSound", JSON.stringify(soundRef.current)); } catch {} setSound("off"); }
@@ -103,7 +105,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onExit, confirmEnd, soundOpen]);
+  }, [onExit, confirmEnd, soundOpen, statsOpen]);
 
   const showSummary = completion && isFocus && state === "completed";
 
@@ -153,7 +155,8 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
       </div>
     </header>
 
-    {!showSummary && <TodayPanel lang={lang} today={today} compact={state === "running"}/>}
+    {!showSummary && <TodayPanel lang={lang} today={today} compact={state === "running"} onOpen={() => setStatsOpen(true)}/>}
+    {statsOpen && !showSummary && <StatsOverlay lang={lang} today={today} level={level} totalXp={totalXp} onClose={() => setStatsOpen(false)}/>}
     {!showSummary && <main className="fw-center">
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       <div className="fw-time" aria-live="off">{time}</div>
@@ -294,12 +297,12 @@ function DurationPicker({ lang, minutes, onChange }: { lang: Language; minutes: 
   </div>;
 }
 
-function TodayPanel({ lang, today, compact }: { lang: Language; today: TodayStats; compact: boolean }) {
+function TodayPanel({ lang, today, compact, onOpen }: { lang: Language; today: TodayStats; compact: boolean; onOpen: () => void }) {
   const ar = lang === "ar";
   const goalPct = Math.min(100, (today.seconds / DAILY_GOAL_SECONDS) * 100);
   const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
-  return <aside className={`fw-today ${compact ? "compact" : ""}`} aria-label={ar ? "إحصاءات اليوم" : "Today's stats"}>
-    <h3>{ar ? "اليوم" : "Today"}</h3>
+  return <button type="button" className={`fw-today ${compact ? "compact" : ""}`} onClick={onOpen} aria-label={ar ? "إحصاءات اليوم: اضغط لعرض التفاصيل" : "Today's stats: open details"}>
+    <h3>{ar ? "اليوم" : "Today"}<Maximize2 size={13} className="fw-today-open"/></h3>
     <div className="fw-today-stats">
       <div><Clock3 size={15}/><b>{formatDuration(today.seconds, lang)}</b><small>{ar ? "تركيز" : "focused"}</small></div>
       <div><Target size={15}/><b>{n(today.sessions)}</b><small>{ar ? (today.sessions === 1 ? "جلسة" : "جلسات") : today.sessions === 1 ? "session" : "sessions"}</small></div>
@@ -308,5 +311,51 @@ function TodayPanel({ lang, today, compact }: { lang: Language; today: TodayStat
     <div className="fw-today-goal"><div className="fw-goal-track"><i style={{ width: `${goalPct}%` }}/></div>
       <small>{ar ? `هدف اليوم: ${Math.round(goalPct)}٪ من ساعة` : `Daily goal: ${Math.round(goalPct)}% of 1h`}</small></div>
     {today.streak > 0 && <p className="fw-today-streak"><Flame size={14}/>{ar ? `${n(today.streak)} يوم متتالي` : `${today.streak}-day streak`}</p>}
-  </aside>;
+  </button>;
+}
+
+/** Full statistics view opened from the Today card. */
+function StatsOverlay({ lang, today, level, totalXp, onClose }: { lang: Language; today: TodayStats; level: number; totalXp: number; onClose: () => void }) {
+  const ar = lang === "ar";
+  const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
+  const pct = Math.min(1, today.seconds / DAILY_GOAL_SECONDS);
+  const weekMinutes = today.week.reduce((sum, d) => sum + d.v, 0);
+  const activeDays = today.week.filter(d => d.v > 0).length;
+  const best = today.week.reduce((b, d) => (d.v > b.v ? d : b), today.week[0] || { name: "", v: 0 });
+  const R = 54, C = 2 * Math.PI * R;
+  return <div className="fw-stats-veil" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className="fw-stats" role="dialog" aria-modal="true" aria-label={ar ? "إحصاءاتك" : "Your statistics"}>
+      <button className="fw-icon fw-stats-close" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"}><X size={18}/></button>
+      <Slogan size="lg" lang={lang} className="fw-stats-slogan"/>
+      <div className="fw-stats-top">
+        <div className="fw-goal-ring" role="img" aria-label={ar ? `هدف اليوم ${Math.round(pct * 100)}٪` : `Daily goal ${Math.round(pct * 100)}%`}>
+          <svg viewBox="0 0 128 128"><circle cx="64" cy="64" r={R} className="ring-bg"/><circle cx="64" cy="64" r={R} className="ring-fg" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - pct) }}/></svg>
+          <div><b>{formatDuration(today.seconds, lang)}</b><small>{ar ? "من هدف ساعة" : "of 1h goal"}</small></div>
+        </div>
+        <div className="fw-stats-tiles">
+          <div><Target size={18}/><b>{n(today.sessions)}</b><small>{ar ? "جلسات اليوم" : "sessions today"}</small></div>
+          <div><Sparkles size={18}/><b dir="ltr">+{n(today.xp)}</b><small>{ar ? "XP اليوم" : "XP today"}</small></div>
+          <div className="streak"><Flame size={18}/><b>{n(today.streak)}</b><small>{ar ? "يوم متتالي" : "day streak"}</small></div>
+          <div className="lvl"><Crown size={18}/><b>{n(level)}</b><small>{ar ? "المستوى" : "level"}</small></div>
+        </div>
+      </div>
+      <XpBar xp={totalXp} lang={lang}/>
+      <div className="fw-stats-chart-head"><h3>{ar ? "آخر 7 أيام" : "Last 7 days"}</h3>
+        <span>{ar ? `${formatDuration(weekMinutes * 60, lang)} · ${n(activeDays)} من 7 أيام نشطة` : `${formatDuration(weekMinutes * 60, lang)} · ${activeDays}/7 active days`}</span></div>
+      <div className="fw-stats-chart" dir="ltr">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={today.week} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
+            <defs><linearGradient id="fwBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe7a8"/><stop offset="1" stopColor="#7aa2ff"/></linearGradient></defs>
+            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#9aa3c4", fontSize: 12 }}/>
+            <Tooltip cursor={{ fill: "rgba(255,255,255,.05)" }} contentStyle={{ background: "#0c1230", border: "1px solid rgba(255,255,255,.12)", borderRadius: 12, color: "#eef1fb" }}
+              formatter={v => [formatDuration(Number(v) * 60, lang), ar ? "تركيز" : "Focus"]}/>
+            <Bar dataKey="v" radius={[8, 8, 3, 3]} label={{ position: "top", fill: "#cfd5ee", fontSize: 11, formatter: (v: unknown) => (Number(v) > 0 ? `${v}` : "") }}>
+              {today.week.map((d, i) => <Cell key={i} fill={i === today.week.length - 1 ? "url(#fwBar)" : "rgba(122,162,255,.55)"}/>)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {best && best.v > 0 && <p className="fw-stats-note">{ar ? `أفضل يوم هذا الأسبوع: ${best.name} (${formatDuration(best.v * 60, lang)})` : `Best day this week: ${best.name} (${formatDuration(best.v * 60, lang)})`}</p>}
+    </section>
+  </div>;
 }
