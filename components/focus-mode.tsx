@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Coffee, Flame, Home, LogOut, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import { Check, Clock3, Coffee, Flame, Home, LogOut, Target, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
 import { Language } from "@/lib/i18n";
 import { TimerMode, TimerState } from "@/lib/timer";
 import { EnvironmentId, environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments, ENVIRONMENTS, xpForSession } from "@/lib/progress";
 import { AmbientKind, AmbientPlayer } from "@/lib/ambient";
+import { MAX_FOCUS_MINUTES, MIN_FOCUS_MINUTES, parseMinutes } from "@/lib/focus-input";
 import { Task } from "@/lib/hama-data";
 import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-ui";
 import { describeEvent } from "@/components/achievements-page";
@@ -47,9 +48,11 @@ const arcPoint = (p: number) => {
 };
 const ARC_PATH = `M ${ARC.cx - ARC.rx} ${ARC.cy} A ${ARC.rx} ${ARC.ry} 0 0 1 ${ARC.cx} ${ARC.cy - ARC.ry}`;
 
-export function FocusMode({ lang, timer, time, durations, level, totalXp, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
+export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number }
+
+export function FocusMode({ lang, timer, time, durations, level, totalXp, today, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
   completion, onSummaryAction, onCompleteTask }: {
-  lang: Language; timer: TimerState; time: string; durations: Record<TimerMode, number>; level: number; totalXp: number;
+  lang: Language; timer: TimerState; time: string; durations: Record<TimerMode, number>; level: number; totalXp: number; today: TodayStats;
   tasks: Task[]; taskId: string | null; onSelectTask: (id: string | null) => void;
   onToggle: () => void; onEnd: () => void; onSkip: () => void; onExit: () => void; onSetFocusMinutes: (m: number) => void;
   completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void;
@@ -150,6 +153,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, tasks,
       </div>
     </header>
 
+    {!showSummary && <TodayPanel lang={lang} today={today} compact={state === "running"}/>}
     {!showSummary && <main className="fw-center">
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       <div className="fw-time" aria-live="off">{time}</div>
@@ -162,11 +166,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, tasks,
             {openTasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
         </label>
-        <div className="fw-duration" role="group" aria-label={ar ? "مدة التركيز" : "Focus duration"}>
-          <button onClick={() => onSetFocusMinutes(durations.focus - 5)} aria-label={ar ? "إنقاص" : "Decrease"}>−</button>
-          <span><b>{durations.focus}</b> {ar ? "دقيقة" : "min"}</span>
-          <button onClick={() => onSetFocusMinutes(durations.focus + 5)} aria-label={ar ? "زيادة" : "Increase"}>+</button>
-        </div>
+        <DurationPicker lang={lang} minutes={durations.focus} onChange={onSetFocusMinutes}/>
         <p className="fw-reward-hint"><Sparkles size={13}/>{xpForSession(durations.focus * 60) > 0 ? (ar ? `+${xpForSession(durations.focus * 60)} XP عند الإكمال` : `+${xpForSession(durations.focus * 60)} XP on completion`) : (ar ? "الجلسات من 5 دقائق فأكثر تمنح XP" : "Sessions of 5+ minutes earn XP")}</p>
       </div>}
       {state !== "idle" && state !== "completed" && <p className="fw-motto">{state === "paused" ? (ar ? "النجمة تنتظرك." : "The star is waiting for you.") : motto}</p>}
@@ -266,4 +266,47 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
       <button className="fw-ghost" onClick={() => onAction("home")}><Home size={16}/>{ar ? "الرئيسية" : "Dashboard"}</button>
     </div>
   </section>;
+}
+
+// ---------------------------------------------------------------- today panel & duration picker
+
+const PRESETS = [15, 25, 45, 60, 90];
+function DurationPicker({ lang, minutes, onChange }: { lang: Language; minutes: number; onChange: (m: number) => void }) {
+  const ar = lang === "ar";
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? String(minutes);
+  const parsed = draft === null ? minutes : parseMinutes(draft);
+  const commit = () => { if (draft === null) return; if (parsed !== null) onChange(parsed); setDraft(null); };
+  return <div className="fw-duration-picker">
+    <div className={`fw-duration ${draft !== null && parsed === null ? "invalid" : ""}`} role="group" aria-label={ar ? "مدة التركيز" : "Focus duration"}>
+      <button onClick={() => onChange(Math.max(MIN_FOCUS_MINUTES, minutes - 5))} aria-label={ar ? "إنقاص 5 دقائق" : "5 minutes less"}>−</button>
+      <label className="fw-minutes">
+        <input type="text" inputMode="numeric" value={value} maxLength={3} dir="ltr"
+          onChange={e => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={e => { if (e.key === "Enter") { commit(); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape") setDraft(null); e.stopPropagation(); }}
+          aria-label={ar ? "عدد دقائق الجلسة" : "Session length in minutes"}/>
+        <span>{ar ? "دقيقة" : "min"}</span>
+      </label>
+      <button onClick={() => onChange(Math.min(MAX_FOCUS_MINUTES, minutes + 5))} aria-label={ar ? "زيادة 5 دقائق" : "5 minutes more"}>+</button>
+    </div>
+    <div className="fw-presets">{PRESETS.map(p => <button key={p} className={p === minutes && draft === null ? "on" : ""} onClick={() => { setDraft(null); onChange(p); }}>{p}</button>)}</div>
+    {draft !== null && parsed === null && <p className="fw-duration-error" role="alert">{ar ? "اكتب رقماً من 1 إلى 180" : "Enter a number from 1 to 180"}</p>}
+  </div>;
+}
+
+function TodayPanel({ lang, today, compact }: { lang: Language; today: TodayStats; compact: boolean }) {
+  const ar = lang === "ar";
+  const goalPct = Math.min(100, (today.seconds / DAILY_GOAL_SECONDS) * 100);
+  const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
+  return <aside className={`fw-today ${compact ? "compact" : ""}`} aria-label={ar ? "إحصاءات اليوم" : "Today's stats"}>
+    <h3>{ar ? "اليوم" : "Today"}</h3>
+    <div className="fw-today-stats">
+      <div><Clock3 size={15}/><b>{formatDuration(today.seconds, lang)}</b><small>{ar ? "تركيز" : "focused"}</small></div>
+      <div><Target size={15}/><b>{n(today.sessions)}</b><small>{ar ? (today.sessions === 1 ? "جلسة" : "جلسات") : today.sessions === 1 ? "session" : "sessions"}</small></div>
+      <div><Sparkles size={15}/><b dir="ltr">+{n(today.xp)}</b><small>XP</small></div>
+    </div>
+    <div className="fw-today-goal"><div className="fw-goal-track"><i style={{ width: `${goalPct}%` }}/></div>
+      <small>{ar ? `هدف اليوم: ${Math.round(goalPct)}٪ من ساعة` : `Daily goal: ${Math.round(goalPct)}% of 1h`}</small></div>
+    {today.streak > 0 && <p className="fw-today-streak"><Flame size={14}/>{ar ? `${n(today.streak)} يوم متتالي` : `${today.streak}-day streak`}</p>}
+  </aside>;
 }

@@ -5,7 +5,7 @@ import { initialAuthUrl, supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { createTimerState, isFreshFocusStart, needsCompletionRecord, nextMode, pauseTimer, resetTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
 import { isValidUsername, readAuthRedirectError, resolveScreen, sanitizeUsername } from "@/lib/auth-flow";
-import { localStats, minutesOnDay, SessionRecord, Stats, streakDays } from "@/lib/progress";
+import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, xpForSession } from "@/lib/progress";
 import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetchTasks, insertTask, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
@@ -301,8 +301,17 @@ export default function EvolvedApp(){
   const view=route.view;
   const showOverlaySummary=completion&&view!=="focus"&&timer.mode==="focus"&&timer.status==="completed";
 
+  // Today's numbers for Focus Mode: real saved sessions; XP from the server ledger when signed in.
+  const isToday=(iso:string)=>new Date(iso).toDateString()===new Date().toDateString();
+  const todaySessions=shownStats.sessions.filter(x=>isToday(x.startedAt));
+  const today={
+    seconds:todaySessions.reduce((sum,x)=>sum+x.seconds,0),
+    sessions:todaySessions.length,
+    xp:myProgress?myProgress.recent.filter(e=>isToday(e.created_at)).reduce((sum,e)=>sum+e.xp,0):todaySessions.reduce((sum,x)=>sum+xpForSession(x.seconds),0),
+    streak:myProfile?.stats?.current_streak??myProgress?.streak??streakDays(shownStats.sessions),
+  };
   if(view==="focus")return <NavContext.Provider value={navCtx}>
-    <FocusMode lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
+    <FocusMode lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
       onToggle={toggleTimer} onEnd={endSession} onSkip={()=>beginFrom(nextMode(timer,durations))} onExit={exitFocus} onSetFocusMinutes={setFocusMinutes}
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
