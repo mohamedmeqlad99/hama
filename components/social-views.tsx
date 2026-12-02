@@ -9,6 +9,7 @@ import {
   RoomMember, RoomMessage, RoomStatus, sendRoomMessage, setRoomPresence,
 } from "@/lib/hama-data";
 import { Avatar, ProfileLink, SignInRequired, useNav } from "@/components/game-ui";
+import { getAutoStatus, setOpenRoom, subscribeAutoStatus } from "@/lib/focus-presence";
 
 const PRESENCE_HEARTBEAT_MS = 60_000;
 
@@ -73,7 +74,8 @@ function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: Gro
   const { myAvatarPath } = useNav();
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
-  const [status, setStatus] = useState<RoomStatus>("idle");
+  // Starts from (and follows) the Focus timer; the buttons still let you override it.
+  const [status, setStatus] = useState<RoomStatus>(() => getAutoStatus());
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
@@ -112,9 +114,17 @@ function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: Gro
       active = false;
       clearInterval(poll);
       void client.removeChannel(channel);
-      void setRoomPresence(client, userId, group.id, "offline").catch(() => undefined);
+      setOpenRoom(null);
+      // Leaving the room: keep showing "focusing" if the timer is running.
+      const auto = getAutoStatus();
+      void setRoomPresence(client, userId, group.id, auto === "idle" ? "offline" : auto).catch(() => undefined);
     };
   }, [group.id, userId, ar, refreshMembers]);
+
+  useEffect(() => {
+    setOpenRoom(group.id);
+    return subscribeAutoStatus(next => setStatus(next));
+  }, [group.id]);
 
   // Publish own status now and on a heartbeat so it doesn't go stale.
   useEffect(() => {
