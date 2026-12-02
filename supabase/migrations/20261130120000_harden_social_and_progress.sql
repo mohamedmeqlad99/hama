@@ -242,7 +242,8 @@ create policy "Users clear own presence" on public.room_presence for delete to a
 
 -- Group list with real counts. "Focusing" only counts presence refreshed in
 -- the last 3 minutes, so closed tabs stop counting on their own.
-create or replace function public.list_groups() returns table(
+drop function if exists public.list_groups();
+create function public.list_groups() returns table(
   id uuid, name text, description text, category text, is_public boolean,
   member_count bigint, focusing_count bigint, is_member boolean, is_owner boolean)
 language sql stable security definer set search_path = public as $$

@@ -130,14 +130,14 @@ select hama_test.ok(hama_test.try($$insert into room_presence(group_id, user_id,
   'members can set their presence');
 select hama_test.ok((select count(*) from group_room_members('11111111-1111-1111-1111-111111111111')) = 0,
   'group_room_members returns nothing to non-members');
-select hama_test.ok((select member_count = 2 and focusing_count = 1 and is_member from list_groups() where name = 'test-public'),
-  'list_groups reports real member and focusing counts');
+select hama_test.ok((select member_count = 2 and focusing_count = 0 and is_member from list_groups() where name = 'test-public'),
+  'list_groups counts members; a presence write alone does not count as focusing');
 select hama_test.ok(hama_test.rows($$delete from group_members where group_id = '22222222-2222-2222-2222-222222222222' and user_id = '00000000-0000-0000-0000-00000000000b'$$) = 0,
   'members cannot remove others');
 
 select hama_test.as_user(:bob);
-select hama_test.ok((select count(*) from group_room_members('22222222-2222-2222-2222-222222222222') where status = 'focusing') = 1,
-  'members see each other''s live presence');
+select hama_test.ok((select count(*) from group_room_members('22222222-2222-2222-2222-222222222222') where status = 'focusing') = 0,
+  'faked "focusing" presence is ignored (needs a real running session)');
 select hama_test.ok(hama_test.rows($$delete from group_members where group_id = '22222222-2222-2222-2222-222222222222' and user_id = auth.uid()$$) = 0,
   'owner cannot orphan the group by leaving');
 select hama_test.ok(hama_test.rows($$delete from group_members where group_id = '22222222-2222-2222-2222-222222222222' and user_id = '00000000-0000-0000-0000-00000000000c'$$) = 1,
@@ -471,5 +471,54 @@ on conflict do nothing;
 select hama_test.ok((select display_name = 'Google Person' and username is null from profiles where id = '00000000-0000-0000-0000-0000000000e1'), 'Google sign-up gets its name and goes to onboarding for a username');
 select hama_test.ok((select username = 'x_person' and display_name = 'X Person' from profiles where id = '00000000-0000-0000-0000-0000000000e2'), 'X sign-up keeps a free handle as username');
 select hama_test.ok((select username is null from profiles where id = '00000000-0000-0000-0000-0000000000e3'), 'a taken handle is not reused');
+
+
+-- ================================================================ groups v2
+reset role;
+delete from focus_sessions where status = 'running';
+set role authenticated; select hama_test.as_user(:bob);
+create temp table sg as select create_group('test-secret', true) r;
+select hama_test.ok((select length(r->>'invite_code') = 8 from sg), 'secret group gets an 8-char invite code');
+select hama_test.ok((select not is_public and is_owner and invite_code = (select r->>'invite_code' from sg) from list_groups() where name = 'test-secret'),
+  'owner sees the secret group and its code');
+select hama_test.ok(hama_test.try($$select create_group('', false)$$) = '22023', 'empty group name rejected');
+select hama_test.as_user(:mallory);
+select hama_test.ok((select count(*) from list_groups() where name = 'test-secret') = 0, 'secret group is not listed for non-members');
+select hama_test.ok(hama_test.try($$insert into group_members(group_id, user_id) values ((select (r->>'id')::uuid from sg), auth.uid())$$) = '42501',
+  'cannot join a secret group without the code');
+select hama_test.ok(hama_test.try($$select join_group_by_code('WRONGCOD')$$) = 'P0002', 'wrong invite code rejected');
+select hama_test.ok((select join_group_by_code(lower((select r->>'invite_code' from sg)))->>'name') = 'test-secret', 'joining with the code works (case-insensitive)');
+select hama_test.ok((select is_member and invite_code is not null from list_groups() where name = 'test-secret'), 'new member sees the group and its code');
+select hama_test.ok((select join_group_by_code((select r->>'invite_code' from sg))->>'name') = 'test-secret', 're-joining with the code is a no-op');
+select hama_test.ok((select count(*) from group_members where group_id = (select (r->>'id')::uuid from sg)) = 2, 'no duplicate membership');
+select hama_test.ok((select invite_code is null from list_groups() where name = 'test-public' and not is_member) is not false, 'non-members never see a code');
+
+-- focusing + today's time come from real sessions
+create temp table ms as select start_focus_session(1500) id;
+select hama_test.as_user(:bob);
+select hama_test.ok((select focusing_count = 1 from list_groups() where name = 'test-secret'), 'a running session shows as focusing in the group');
+select hama_test.ok((select status = 'focusing' from group_room_members((select (r->>'id')::uuid from sg)) where username = 'mallory'),
+  'room roster shows the member focusing');
+reset role;
+update focus_sessions set started_at = now() - interval '25 minutes' where id = (select id from ms);
+set role authenticated; select hama_test.as_user(:bob);
+create temp table bs as select start_focus_session(1500) id;
+reset role;
+update focus_sessions set started_at = now() - interval '25 minutes' where id = (select id from bs);
+set role authenticated; select hama_test.as_user(:mallory);
+create temp table mr as select complete_focus_session(id) r from ms;
+select hama_test.ok((select (r->>'group')::boolean from mr), 'overlapping sessions of two members count as a group session');
+select hama_test.as_user(:bob);
+select hama_test.ok((select today_seconds >= 1500 from group_room_members((select (r->>'id')::uuid from sg)) where username = 'mallory'),
+  'members see each other''s focus time today');
+reset role;
+update profiles set show_focus_hours = false where id = :mallory;
+set role authenticated; select hama_test.as_user(:bob);
+select hama_test.ok((select today_seconds is null from group_room_members((select (r->>'id')::uuid from sg)) where username = 'mallory'),
+  'focus time hidden when the member hides their stats');
+select hama_test.as_user(:alice);
+select hama_test.ok((select count(*) from group_room_members((select (r->>'id')::uuid from sg))) = 0, 'outsiders get no roster');
+reset role;
+update profiles set show_focus_hours = true where id = :mallory;
 
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'
