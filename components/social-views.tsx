@@ -29,9 +29,10 @@ export function GroupsView({ lang, userId }: { lang: Language; userId: string | 
   useEffect(() => {
     if (!supabase || !userId) return;
     let active = true;
+    const refresh = setInterval(() => listGroups(supabase!).then(list => { if (active) setGroups(list); }).catch(() => undefined), 30_000);
     listGroups(supabase).then(list => { if (active) { setGroups(list); setError(""); } })
       .catch(() => { if (active) setError(genericError(ar)); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    return () => { active = false; clearInterval(refresh); };
   }, [userId, ar, version]);
 
   if (!supabase || !userId) return <div className="content-page"><SignInRequired lang={lang}/></div>;
@@ -71,7 +72,7 @@ const statusLabel = (status: RoomStatus, ar: boolean) => ({
 
 function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: GroupSummary; userId: string; onLeave: () => void }) {
   const ar = lang === "ar";
-  const { myAvatarPath } = useNav();
+  const { myAvatarPath, go } = useNav();
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   // Starts from (and follows) the Focus timer; the buttons still let you override it.
@@ -167,9 +168,13 @@ function RoomView({ lang, group, userId, onLeave }: { lang: Language; group: Gro
             : <li className="room-roster-empty">{ar ? "لا يوجد أعضاء آخرون بعد" : "No other members yet"}</li>}
         </ul>
         <div className="room-table"><div className="room-seat self"><Avatar path={myAvatarPath} name={ar ? "أنت" : "You"} size={54}/><b>{ar ? "أنت" : "You"}</b><small>{statusLabel(status, ar)}</small></div></div>
+        {/* Status comes only from the real Focus timer; this button takes you there. */}
         <div className="room-controls">
-          <button className={status === "focusing" ? "active" : ""} onClick={() => setStatus(status === "focusing" ? "idle" : "focusing")}>{status === "focusing" ? (ar ? "إنهاء" : "Stop") : (ar ? "تركيز" : "Focus")}</button>
-          <button className={status === "break" ? "active" : ""} onClick={() => setStatus(status === "break" ? "idle" : "break")}>{ar ? "استراحة" : "Break"}</button>
+          <button className={status === "idle" ? "" : "active"} onClick={() => go({ view: "focus" })}>
+            {status === "focusing" ? (ar ? "أنت تركّز الآن · العودة" : "You're focusing · Return")
+              : status === "break" ? (ar ? "في استراحة · العودة" : "On a break · Return")
+              : (ar ? "ابدأ التركيز" : "Start focusing")}
+          </button>
         </div>
       </section>
       <aside className="room-chat"><h3>{ar ? "المحادثة" : "Room chat"}</h3>
