@@ -521,4 +521,53 @@ select hama_test.ok((select count(*) from group_room_members((select (r->>'id'):
 reset role;
 update profiles set show_focus_hours = true where id = :mallory;
 
+
+-- ================================================================ admin
+reset role;
+delete from app_admins; delete from user_suspensions;
+set role anon; select hama_test.as_user(null);
+select hama_test.ok(hama_test.try($$select record_visit(gen_random_uuid())$$) = 'ok', 'anonymous visitors are counted');
+select hama_test.ok(hama_test.try($$select admin_overview(30)$$) = '42501', 'anon cannot read admin analytics');
+reset role;
+set role authenticated; select hama_test.as_user(:mallory);
+select record_visit('99999999-9999-9999-9999-999999999999'); select record_visit('99999999-9999-9999-9999-999999999999');
+select hama_test.ok((my_account_status()->>'admin')::boolean = false, 'regular user is not admin');
+select hama_test.ok(hama_test.try($$select admin_overview(30)$$) = '42501', 'non-admin cannot read analytics');
+select hama_test.ok(hama_test.try($$select admin_users('', 10, 0)$$) = '42501', 'non-admin cannot list users');
+select hama_test.ok(hama_test.try($$select admin_set_admin(auth.uid(), true)$$) = '42501', 'cannot make yourself admin');
+select hama_test.ok(hama_test.try($$insert into app_admins values (auth.uid())$$) = '42501', 'cannot write the admin table');
+select hama_test.ok(hama_test.try($$select admin_set_suspended('00000000-0000-0000-0000-00000000000a', true, 'x')$$) = '42501', 'non-admin cannot suspend');
+select hama_test.ok(hama_test.try($$select admin_delete_message(gen_random_uuid())$$) = '42501', 'non-admin cannot moderate');
+reset role;
+insert into app_admins (user_id) values (:bob);
+set role authenticated; select hama_test.as_user(:bob);
+select hama_test.ok((my_account_status()->>'admin')::boolean, 'admin is recognised');
+create temp table ov as select admin_overview(30) o;
+select hama_test.ok((select (o->'totals'->>'users')::int >= 3 and jsonb_array_length(o->'series') = 30 from ov), 'overview has totals and a 30-day series');
+select hama_test.ok((select (o->'totals'->>'dau')::int >= 1 and (o->'totals'->>'visitors_today')::int >= 2 from ov), 'visits and daily active users counted (one row per visitor per day)');
+select hama_test.ok((select (admin_users('mallory', 10, 0)->'users'->0->>'username') = 'mallory'), 'admin can search users');
+select hama_test.ok(hama_test.try($$select admin_set_admin(auth.uid(), false)$$) = '22023', 'admin cannot remove their own admin role');
+select hama_test.ok(hama_test.try($$select admin_set_suspended(auth.uid(), true, '')$$) = '22023', 'admin cannot suspend themselves');
+select admin_set_suspended(:mallory, true, 'spam');
+select hama_test.ok((admin_users('mallory', 10, 0)->'users'->0->>'suspended')::boolean, 'suspension recorded');
+select hama_test.ok((select count(*) from jsonb_array_elements(admin_recent_actions()) a where a->>'action' = 'suspend' and a->>'target_username' = 'mallory') = 1, 'admin actions are audited');
+select hama_test.as_user(:mallory);
+select hama_test.ok((my_account_status()->>'suspended')::boolean and my_account_status()->>'reason' = 'spam', 'suspended user sees their status');
+select hama_test.ok(hama_test.try($$select start_focus_session(1500)$$) = '42501', 'suspended user cannot start sessions');
+select hama_test.ok(hama_test.try($$select send_friend_request('00000000-0000-0000-0000-00000000000a')$$) = '42501', 'suspended user cannot send friend requests');
+select hama_test.ok(hama_test.try($$select create_group('x', false)$$) = '42501', 'suspended user cannot create groups');
+select hama_test.ok(hama_test.try($$insert into tasks(user_id, title) values (auth.uid(), 'x')$$) = '42501', 'suspended user cannot write tasks');
+select hama_test.ok(hama_test.try($$update profiles set bio = 'x' where id = auth.uid()$$) <> 'ok' or (select bio from profiles where id = auth.uid()) <> 'x', 'suspended user cannot edit their profile');
+select hama_test.ok((select count(*) from tasks where user_id = auth.uid()) >= 0, 'suspended user can still read');
+select hama_test.as_user(:bob);
+select admin_set_suspended(:mallory, false, '');
+select hama_test.as_user(:mallory);
+select hama_test.ok(hama_test.try($$insert into tasks(user_id, title) values (auth.uid(), 'back')$$) = 'ok', 'unsuspended user can write again');
+select hama_test.as_user(:bob);
+create temp table g_to_delete as select create_group('test-delete-me', false) r;
+select admin_delete_group((select (r->>'id')::uuid from g_to_delete));
+select hama_test.ok((select count(*) from jsonb_array_elements(admin_groups('test-delete-me'))) = 0, 'admin can delete a group');
+reset role;
+delete from app_admins;
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

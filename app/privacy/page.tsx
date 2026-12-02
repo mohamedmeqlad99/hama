@@ -18,6 +18,7 @@ export default function PrivacyPage() {
             <li><b>Profile information you provide:</b> username, display name, bio, an optional profile picture you upload, and your privacy settings.</li>
             <li><b>Activity you create in the app:</b> focus sessions (start time and duration), tasks, study-group memberships and messages, friend requests and friendships, XP, levels, achievements, quests and rewards.</li>
             <li><b>Technical information:</b> your time zone (to calculate daily streaks), the time you were last active (shown to friends only if you allow it), and preferences stored in your browser such as language and theme.</li>
+            <li><b>Visit counts:</b> to count daily visitors, your browser stores a random identifier (not linked to any personal data) and reports at most one visit per day. If you are signed in, the visit is linked to your account so we can count active users.</li>
           </ul>
           <h2>3. How we use it</h2><ul>
             <li>To create and secure your account and keep you signed in.</li>
@@ -39,6 +40,7 @@ export default function PrivacyPage() {
             <li><b>بيانات الملف الشخصي التي تضيفها:</b> اسم المستخدم والاسم الظاهر والنبذة وصورة اختيارية ترفعها وإعدادات الخصوصية.</li>
             <li><b>نشاطك داخل التطبيق:</b> جلسات التركيز (وقت البدء والمدة) والمهام وعضوية المجموعات ورسائلها وطلبات الصداقة والصداقات ونقاط الخبرة والمستويات والإنجازات والمهام اليومية والمكافآت.</li>
             <li><b>بيانات تقنية:</b> منطقتك الزمنية (لحساب السلسلة اليومية) ووقت آخر نشاط (يظهر للأصدقاء فقط إذا سمحت بذلك) وتفضيلات محفوظة في متصفحك مثل اللغة والمظهر.</li>
+            <li><b>عدد الزيارات:</b> لحساب الزوار اليوميين يحفظ متصفحك معرّفاً عشوائياً (غير مرتبط بأي بيانات شخصية) ويسجّل زيارة واحدة يومياً على الأكثر. إذا كنت مسجّل الدخول تُربط الزيارة بحسابك لحساب المستخدمين النشطين.</li>
           </ul>
           <h2>3. كيف نستخدمها</h2><ul>
             <li>لإنشاء حسابك وحمايته وإبقائك مسجّلاً.</li>
