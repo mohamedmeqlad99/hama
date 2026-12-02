@@ -198,7 +198,7 @@ export default function EvolvedApp(){
         const groups=(await listGroups(client)).filter(g=>g.is_member&&g.id!==getOpenRoom());
         if(cancelled)return;
         await Promise.all(groups.map(g=>setRoomPresence(client,userId,g.id,autoStatus==="idle"?"offline":autoStatus)));
-      }catch{/* presence is best-effort */}
+      }catch(err){console.warn("[hama] group presence update failed",err)}
     };
     void publish();
     if(autoStatus==="idle")return()=>{cancelled=true};
