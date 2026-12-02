@@ -6,7 +6,8 @@ import { Language } from "@/lib/i18n";
 import { createTimerState, isFreshFocusStart, needsCompletionRecord, nextMode, pauseTimer, resetTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
 import { isValidUsername, readAuthRedirectError, resolveScreen, sanitizeUsername } from "@/lib/auth-flow";
 import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, weekChart, xpForSession } from "@/lib/progress";
-import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetchTasks, insertTask, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
+import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetchTasks, insertTask, listGroups, setRoomPresence, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
+import { autoStatusFor, getOpenRoom, setAutoStatus } from "@/lib/focus-presence";
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
 import { GroupsView } from "@/components/social-views";
@@ -179,6 +180,31 @@ export default function EvolvedApp(){
     const id=setInterval(beat,HEARTBEAT_MS);
     return()=>{current=false;clearInterval(id)};
   },[userId]);
+
+  // ------------------------------------------------------------ group presence follows the timer
+  // Running focus → "focusing" in every group you belong to; break → "break";
+  // paused/stopped → offline. Refreshed every minute (rooms treat >3 min as stale).
+  const autoStatus=autoStatusFor(timer.mode,timer.status);
+  useEffect(()=>{setAutoStatus(autoStatus)},[autoStatus]);
+  const wasActive=useRef(false);
+  useEffect(()=>{
+    const client=supabase;
+    if(!client||!userId)return;
+    if(autoStatus==="idle"&&!wasActive.current)return;
+    wasActive.current=autoStatus!=="idle";
+    let cancelled=false;
+    const publish=async()=>{
+      try{
+        const groups=(await listGroups(client)).filter(g=>g.is_member&&g.id!==getOpenRoom());
+        if(cancelled)return;
+        await Promise.all(groups.map(g=>setRoomPresence(client,userId,g.id,autoStatus==="idle"?"offline":autoStatus)));
+      }catch{/* presence is best-effort */}
+    };
+    void publish();
+    if(autoStatus==="idle")return()=>{cancelled=true};
+    const id=setInterval(()=>void publish(),60_000);
+    return()=>{cancelled=true;clearInterval(id)};
+  },[autoStatus,userId]);
 
   // ------------------------------------------------------------ focus sessions
   // Record a finished focus run exactly once (the flag is persisted, so reloads don't repeat it).
