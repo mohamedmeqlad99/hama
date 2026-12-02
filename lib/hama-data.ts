@@ -5,9 +5,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { levelForXp, SessionRecord, stageForMinutes, Stats } from "./progress";
 
 export interface Task { id: string; title: string; priority: "low" | "medium" | "high"; done: boolean; completedAt: string | null }
-export interface GroupSummary { id: string; name: string; description: string; category: string; is_public: boolean; member_count: number; focusing_count: number; is_member: boolean; is_owner: boolean }
+export interface GroupSummary { id: string; name: string; description: string; category: string; is_public: boolean; member_count: number; focusing_count: number; is_member: boolean; is_owner: boolean; invite_code: string | null }
 export type RoomStatus = "idle" | "focusing" | "break" | "offline";
-export interface RoomMember { user_id: string; username: string | null; display_name: string | null; avatar: string | null; avatar_path: string | null; role: string; status: RoomStatus }
+export interface RoomMember { user_id: string; username: string | null; display_name: string | null; avatar: string | null; avatar_path: string | null; role: string; status: RoomStatus; today_seconds: number | null; frame: string | null; effect: string | null }
 export interface RoomMessage { id: string; user_id: string; body: string; created_at: string }
 
 const HISTORY_LIMIT = 500;
@@ -74,9 +74,17 @@ export async function listGroups(client: SupabaseClient): Promise<GroupSummary[]
   return ((data || []) as GroupSummary[]).map(g => ({ ...g, member_count: Number(g.member_count), focusing_count: Number(g.focusing_count) }));
 }
 
-export async function createGroup(client: SupabaseClient, userId: string, name: string) {
-  const { error } = await client.from("groups").insert({ name, description: "", category: "Study", is_public: true, owner_id: userId });
+export async function createGroup(client: SupabaseClient, name: string, secret: boolean): Promise<{ id: string; invite_code: string }> {
+  const { data, error } = await client.rpc("create_group", { p_name: name, p_secret: secret });
   if (error) throw error;
+  return data as { id: string; invite_code: string };
+}
+
+/** Join any group (public or secret) with its invite code. */
+export async function joinGroupByCode(client: SupabaseClient, code: string): Promise<{ id: string; name: string }> {
+  const { data, error } = await client.rpc("join_group_by_code", { p_code: code });
+  if (error) throw error;
+  return data as { id: string; name: string };
 }
 
 export async function joinGroup(client: SupabaseClient, userId: string, groupId: string) {
@@ -92,7 +100,7 @@ export async function leaveGroup(client: SupabaseClient, userId: string, groupId
 export async function fetchRoomMembers(client: SupabaseClient, groupId: string): Promise<RoomMember[]> {
   const { data, error } = await client.rpc("group_room_members", { p_group_id: groupId });
   if (error) throw error;
-  return (data || []) as RoomMember[];
+  return ((data || []) as RoomMember[]).map(m => ({ ...m, today_seconds: m.today_seconds === null ? null : Number(m.today_seconds) }));
 }
 
 export async function fetchRoomMessages(client: SupabaseClient, groupId: string): Promise<RoomMessage[]> {
