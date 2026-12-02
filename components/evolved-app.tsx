@@ -12,6 +12,8 @@ import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLas
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
 import { GroupsView } from "@/components/social-views";
 import { Avatar, LevelBadge, NavContext, Slogan, XpBar } from "@/components/game-ui";
+import { AdminPage } from "@/components/admin-page";
+import { AccountStatus, accountStatus, recordVisit } from "@/lib/admin-data";
 import { AchievementsPage } from "@/components/achievements-page";
 import { markRewardsSeen, RewardCenter } from "@/components/reward-center";
 import { getMyProgress, linkedProviders, linkProvider, OAuthProvider, Progress, RewardEvent, signInWithProvider } from "@/lib/progression-data";
@@ -19,7 +21,7 @@ import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/compo
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Award, Check, ChevronRight, CirclePlus, Compass, Flame, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, Settings, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Ban, Check, ChevronRight, CirclePlus, Compass, Flame, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
@@ -169,6 +171,18 @@ export default function EvolvedApp(){
     })().catch(()=>{if(current)setSyncError(ar?"تعذّر تحميل مهامك.":"Couldn't load your tasks.")});
     return()=>{current=false};
   },[userId,ar]);
+  // Admin role / suspension, and the anonymous per-day visit counter.
+  const [statusState,setStatusState]=useState<{userId:string;status:AccountStatus}|null>(null);
+  const account=statusState&&statusState.userId===userId?statusState.status:null;
+  useEffect(()=>{
+    const client=supabase;
+    if(!client)return;
+    recordVisit(client,userId);
+    if(!userId)return;
+    let current=true;
+    accountStatus(client).then(status=>{if(current)setStatusState({userId,status})}).catch(()=>undefined);
+    return()=>{current=false};
+  },[userId]);
   // Presence heartbeat, timezone for streak days, friend-request badge.
   useEffect(()=>{
     const client=supabase;
@@ -313,7 +327,7 @@ export default function EvolvedApp(){
     deleteTask(supabase,task.id).catch(()=>{updateRemoteTasks(v=>[task,...v]);taskError()});
   };
 
-  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"عالمك النامي",en:"Your world"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"}};
+  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"عالمك النامي",en:"Your world"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"}};
   const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId,myLook:myProgress?{frame:myProgress.equipped.frame,effect:myProgress.equipped.effect}:undefined,notifyProgress:refreshProgress};
 
   if(screen==="boot")return <div className="boot"><div className="brand-mark large">هـ</div></div>;
@@ -343,7 +357,7 @@ export default function EvolvedApp(){
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
-  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings}];
+  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
   const navGo=(key:View)=>key==="focus"?enterFocus():key==="profile"?go({view:"profile",username:myProfile?.username||profile?.username||undefined}):go({view:key});
   const timerActive=timer.status==="running"||timer.status==="paused";
 
@@ -371,10 +385,12 @@ export default function EvolvedApp(){
           <button onClick={()=>setTheme(theme=== "dark"?"light":"dark")} aria-label={ar?"تبديل المظهر":"Toggle theme"}>{theme=== "dark"?<Sun size={18}/>:<Moon size={18}/>}</button>
         </div></header>
       {syncError&&<p className="sync-error" role="alert">{syncError}<button onClick={()=>setSyncError("")} aria-label={ar?"إغلاق":"Dismiss"}><X size={14}/></button></p>}
+      {account?.suspended&&<p className="sync-error suspended-banner" role="alert"><Ban size={15}/>{ar?"حسابك موقوف، يمكنك التصفح فقط.":"Your account is suspended — you can browse but not post or focus."}{account.reason?` (${account.reason})`:""}</p>}
       <div className="view-stage" key={view+(route.username||"")}>
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
       {view==="world"&&<WorldView lang={lang} stats={shownStats}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
+      {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
       {view==="friends"&&<FriendsPage lang={lang} userId={userId} onIncomingCount={setIncoming}/>}
       {view==="leaderboard"&&<LeaderboardPage lang={lang} userId={userId}/>}
