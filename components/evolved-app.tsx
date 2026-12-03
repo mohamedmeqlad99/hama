@@ -14,6 +14,7 @@ import { GroupsView } from "@/components/social-views";
 import { Avatar, LevelBadge, NavContext, PremiumBadge, Slogan, XpBar } from "@/components/game-ui";
 import { DEMO_GALAXY, GalaxyPage, GalaxyScene } from "@/components/galaxy";
 import { readGalaxyKind } from "@/lib/galaxy";
+import { UpgradePage } from "@/components/upgrade-page";
 import { InsightsPage } from "@/components/insights-page";
 import { AdminPage } from "@/components/admin-page";
 import { AccountStatus, accountStatus, recordVisit } from "@/lib/admin-data";
@@ -24,7 +25,7 @@ import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/compo
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Award, Ban, BarChart3, Check, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Ban, BarChart3, Check, Crown, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
@@ -334,7 +335,7 @@ export default function EvolvedApp(){
     deleteTask(supabase,task.id).catch(()=>{updateRemoteTasks(v=>[task,...v]);taskError()});
   };
 
-  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"مجرتك",en:"Galaxy"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"},insights:{ar:"التحليلات",en:"Insights"}};
+  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"مجرتك",en:"Galaxy"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"},insights:{ar:"التحليلات",en:"Insights"},upgrade:{ar:"المميز",en:"Premium"}};
   const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId,myLook:myProgress?{frame:myProgress.equipped.frame,effect:myProgress.equipped.effect}:undefined,notifyProgress:refreshProgress};
 
   if(screen==="boot")return <div className="boot"><div className="brand-mark large">هـ</div></div>;
@@ -364,7 +365,7 @@ export default function EvolvedApp(){
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
-  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Orbit},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},...(userId?[{key:"insights" as View,icon:BarChart3}]:[]),{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
+  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Orbit},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},...(userId?[{key:"insights" as View,icon:BarChart3},{key:"upgrade" as View,icon:Crown}]:[]),{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
   const navGo=(key:View)=>key==="focus"?enterFocus():key==="profile"?go({view:"profile",username:myProfile?.username||profile?.username||undefined}):go({view:key});
   const timerActive=timer.status==="running"||timer.status==="paused";
 
@@ -397,6 +398,7 @@ export default function EvolvedApp(){
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
       {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId} premium={!!account?.premium}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
+      {view==="upgrade"&&<UpgradePage lang={lang} userId={userId} premium={!!account?.premium} premiumUntil={account?.premium_until??null}/>}
       {view==="insights"&&<InsightsPage lang={lang} userId={userId} premium={!!account?.premium}/>}
       {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
@@ -405,7 +407,7 @@ export default function EvolvedApp(){
       {view==="discover"&&<DiscoverPage lang={lang} userId={userId}/>}
       {view==="achievements"&&<AchievementsPage lang={lang} userId={userId} progress={myProgress} onChanged={refreshProgress}/>}
       {view==="profile"&&<ProfilePage lang={lang} username={route.username||null} userId={userId} onOwnProfileChanged={onOwnProfileChanged}/>}
-      {view==="settings"&&<SettingsView premium={account?.premium?{until:account.premium_until??null}:null} signedIn={signedIn} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
+      {view==="settings"&&<SettingsView onUpgrade={userId?()=>go({view:"upgrade"}):undefined} premium={account?.premium?{until:account.premium_until??null}:null} signedIn={signedIn} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
       </div>
     </main>
     <nav className="mobile-dock" aria-label={ar?"التنقل":"Navigation"}>
@@ -478,8 +480,8 @@ function TasksView({tasks,onAdd,onToggle,onRemove,lang}:{tasks:Task[];onAdd:(tit
  {tasks.length?<><section className="glass-panel task-list-v2">{open.length?open.map(row):<p className="muted">{ar?"أنجزت كل شيء!":"All clear!"}</p>}</section>{done.length>0&&<section className="glass-panel task-list-v2 done-list"><h3 className="panel-h">{ar?"مُنجزة":"Completed"}</h3>{done.map(row)}</section>}</>
  :<div className="game-empty"><Check size={30}/><h3>{ar?"لا توجد مهام بعد":"No tasks yet"}</h3><p>{ar?"أضف مهمة ثم اخترها عند بدء جلسة تركيز.":"Add a task, then pick it when you start a focus session."}</p></div>}</div>}
 
-function SettingsView({premium,signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{premium?:{until:string|null}|null;signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
-{signedIn&&<section className={`glass-panel setting-v2 plan-row ${premium?"is-premium":""}`}><div><h3>{ar?"خطتك":"Your plan"}{premium&&<PremiumBadge lang={lang}/>}</h3><p>{premium?(premium.until?(ar?`مميز حتى ${new Date(premium.until).toLocaleDateString("ar",{day:"numeric",month:"long",year:"numeric"})}`:`Premium until ${new Date(premium.until).toLocaleDateString("en",{day:"numeric",month:"long",year:"numeric"})}`):(ar?"مميز بلا تاريخ انتهاء":"Premium, no end date")):(ar?"مجانية — المزايا المميزة قادمة قريباً":"Free — premium is coming soon")}</p></div>{premium?<span className="plan-perks">{ar?"أجرام مميزة في مجرتك":"Premium galaxy bodies unlocked"}</span>:null}</section>}
+function SettingsView({premium,onUpgrade,signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{premium?:{until:string|null}|null;onUpgrade?:()=>void;signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
+{signedIn&&<section className={`glass-panel setting-v2 plan-row ${premium?"is-premium":""}`}><div><h3>{ar?"خطتك":"Your plan"}{premium&&<PremiumBadge lang={lang}/>}</h3><p>{premium?(premium.until?(ar?`مميز حتى ${new Date(premium.until).toLocaleDateString("ar",{day:"numeric",month:"long",year:"numeric"})}`:`Premium until ${new Date(premium.until).toLocaleDateString("en",{day:"numeric",month:"long",year:"numeric"})}`):(ar?"مميز بلا تاريخ انتهاء":"Premium, no end date")):(ar?"مجانية":"Free")}</p></div>{onUpgrade&&<button className={premium?"btn-ghost":"btn-glow"} onClick={onUpgrade}><Crown size={15}/>{premium?(ar?"تجديد":"Renew"):(ar?"ترقية":"Upgrade")}</button>}</section>}
 <section className="glass-panel setting-v2"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="seg-tabs small"><button className={lang=== "ar"?"on":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"on":""} onClick={()=>setLang("en")}>English</button></div></section>
 <section className="glass-panel setting-v2"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="seg-tabs small"><button className={theme=== "dark"?"on":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"on":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></section>
 {onPrivacy&&<section className="glass-panel setting-v2"><div><h3>{ar?"الخصوصية ولوحة المتصدرين":"Privacy & leaderboards"}</h3><p>{ar?"من يرى ملفك، وهل تظهر في الترتيب":"Who sees your profile and whether you appear in rankings"}</p></div><button className="btn-ghost" onClick={onPrivacy}>{ar?"تعديل من ملفك":"Edit in your profile"}<ChevronRight size={15} className="flip-rtl"/></button></section>}

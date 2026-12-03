@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, Ban, Clock3, Crown, Gem, Eye, EyeOff, Flame, MessageSquare, RefreshCw, Search, Shield, Trash2, UserCheck, UserPlus, Users } from "lucide-react";
+import { Activity, Ban, Check, Clock3, Crown, Gem, Save, Wallet, Eye, EyeOff, Flame, MessageSquare, RefreshCw, Search, Shield, Trash2, UserCheck, UserPlus, Users, X } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
@@ -11,8 +11,9 @@ import {
   adminSetAdmin, adminSetLeaderboardHidden, adminSetPremium, adminSetSuspended, AdminUser, adminUsers, Overview,
 } from "@/lib/admin-data";
 import { Avatar, ProfileLink } from "@/components/game-ui";
+import { AdminPremiumRequest, adminDecidePremiumRequest, adminPremiumRequests, adminSetBillingConfig, BillingConfig, getBillingConfig } from "@/lib/billing-data";
 
-type Tab = "overview" | "users" | "groups" | "messages" | "log";
+type Tab = "overview" | "users" | "payments" | "groups" | "messages" | "log";
 const PAGE = 50;
 
 export function AdminPage({ lang, isAdmin }: { lang: Language; isAdmin: boolean }) {
@@ -21,6 +22,7 @@ export function AdminPage({ lang, isAdmin }: { lang: Language; isAdmin: boolean 
   if (!supabase || !isAdmin) return <div className="game-page"><div className="game-empty"><Shield size={28}/><h3>{ar ? "هذه الصفحة للمشرفين فقط" : "Admins only"}</h3></div></div>;
   const tabs: { key: Tab; label: string; icon: typeof Activity }[] = [
     { key: "overview", label: ar ? "نظرة عامة" : "Overview", icon: Activity }, { key: "users", label: ar ? "المستخدمون" : "Users", icon: Users },
+    { key: "payments", label: ar ? "المدفوعات" : "Payments", icon: Wallet },
     { key: "groups", label: ar ? "المجموعات" : "Groups", icon: Users }, { key: "messages", label: ar ? "الرسائل" : "Messages", icon: MessageSquare },
     { key: "log", label: ar ? "سجل الإجراءات" : "Audit log", icon: Clock3 },
   ];
@@ -29,6 +31,7 @@ export function AdminPage({ lang, isAdmin }: { lang: Language; isAdmin: boolean 
     <nav className="seg-tabs" role="tablist">{tabs.map(t => <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}><t.icon size={15}/>{t.label}</button>)}</nav>
     {tab === "overview" && <OverviewTab lang={lang}/>}
     {tab === "users" && <UsersTab lang={lang}/>}
+    {tab === "payments" && <PaymentsTab lang={lang}/>}
     {tab === "groups" && <GroupsTab lang={lang}/>}
     {tab === "messages" && <MessagesTab lang={lang}/>}
     {tab === "log" && <LogTab lang={lang}/>}
@@ -197,6 +200,87 @@ function UsersTab({ lang }: { lang: Language }) {
   </section>;
 }
 
+// ---------------------------------------------------------------- payments
+
+const METHOD: Record<string, { ar: string; en: string }> = { instapay: { ar: "إنستاباي", en: "InstaPay" }, wallet: { ar: "محفظة", en: "Wallet" }, bank: { ar: "بنك", en: "Bank" }, other: { ar: "أخرى", en: "Other" } };
+
+function PaymentsTab({ lang }: { lang: Language }) {
+  const ar = lang === "ar";
+  const [status, setStatus] = useState<"pending" | "approved" | "rejected">("pending");
+  const [rows, setRows] = useState<AdminPremiumRequest[] | null>(null);
+  const [config, setConfig] = useState<BillingConfig | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    adminPremiumRequests(supabase!, status).then(r => { if (active) setRows(r); }).catch(e => { if (active) setError(errText(ar, e)); });
+    return () => { active = false; };
+  }, [status, ar, version]);
+  useEffect(() => { let active = true; getBillingConfig(supabase!).then(c => { if (active) setConfig(c); }).catch(() => undefined); return () => { active = false; }; }, []);
+
+  const decide = async (r: AdminPremiumRequest, approve: boolean) => {
+    let days: number | null = null, note = "";
+    if (approve) {
+      const raw = window.prompt(ar ? `عدد أيام المميز لـ ${r.username || r.email}:` : `Premium days for ${r.username || r.email}:`, r.plan === "yearly" ? "366" : "31");
+      if (raw === null) return;
+      days = Math.round(Number(raw));
+      if (!Number.isFinite(days) || days < 1 || days > 3650) { setError(ar ? "أدخل عدداً بين 1 و3650." : "Enter a number between 1 and 3650."); return; }
+    } else {
+      const raw = window.prompt(ar ? "سبب الرفض (يظهر للمستخدم):" : "Reason for rejecting (shown to the user):", ar ? "لم نجد التحويل" : "We couldn't find this transfer");
+      if (raw === null) return;
+      note = raw;
+    }
+    setBusy(r.id); setError("");
+    try { await adminDecidePremiumRequest(supabase!, r.id, approve, days, note); setVersion(v => v + 1); } catch (e) { setError(errText(ar, e)); } finally { setBusy(null); }
+  };
+  const save = async () => {
+    if (!config) return;
+    if (!(config.monthly_price > 0) || !(config.yearly_price > 0)) { setError(ar ? "الأسعار يجب أن تكون أكبر من صفر." : "Prices must be above zero."); return; }
+    setError(""); setSaved(false);
+    try { await adminSetBillingConfig(supabase!, config); setSaved(true); } catch (e) { setError(errText(ar, e)); }
+  };
+  const set = (k: keyof BillingConfig, v: string) => setConfig(c => c && { ...c, [k]: k.endsWith("price") ? Number(v.replace(/[^\d.]/g, "")) || 0 : v });
+
+  return <>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <section className="glass-panel">
+      <div className="admin-toolbar">
+        <div className="seg-tabs small">{(["pending", "approved", "rejected"] as const).map(s => <button key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>
+          {s === "pending" ? (ar ? "قيد المراجعة" : "Pending") : s === "approved" ? (ar ? "مقبولة" : "Approved") : (ar ? "مرفوضة" : "Rejected")}</button>)}</div>
+        <button className="btn-ghost" onClick={() => setVersion(v => v + 1)}><RefreshCw size={14}/>{ar ? "تحديث" : "Refresh"}</button>
+      </div>
+      {rows && !rows.length && <p className="muted">{status === "pending" ? (ar ? "لا طلبات جديدة." : "No new requests.") : (ar ? "لا شيء هنا." : "Nothing here.")}</p>}
+      <ul className="pay-requests">{(rows || []).map(r => <li key={r.id}>
+        <div className="pr-who"><ProfileLink username={r.username}><b>{r.display_name || r.username || r.email}</b></ProfileLink>
+          <small dir="ltr">{r.email}</small>{r.is_premium && <span className="chip premium"><Crown size={11}/>{r.premium_until ? date(r.premium_until, ar) : "∞"}</span>}</div>
+        <div className="pr-pay"><b>{Number(r.amount).toLocaleString(ar ? "ar-EG" : "en-US")} · {r.plan === "yearly" ? (ar ? "سنوي" : "Yearly") : (ar ? "شهري" : "Monthly")}</b>
+          <small>{METHOD[r.method]?.[lang] || r.method} · <bdi className="pr-ref">{r.reference}</bdi></small>{r.note && <small>“{r.note}”</small>}{r.admin_note && <small className="req-note">{r.admin_note}</small>}</div>
+        <small className="pr-date">{date(r.created_at, ar, true)}</small>
+        {r.status === "pending" && <div className="admin-actions">
+          <button className="btn-glow" disabled={busy === r.id} onClick={() => void decide(r, true)}><Check size={13}/>{ar ? "موافقة" : "Approve"}</button>
+          <button className="btn-danger" disabled={busy === r.id} onClick={() => void decide(r, false)}><X size={13}/>{ar ? "رفض" : "Reject"}</button></div>}
+      </li>)}</ul>
+    </section>
+
+    {config && <section className="glass-panel">
+      <h3 className="panel-h"><Wallet size={16}/>{ar ? "الأسعار وبيانات الدفع" : "Prices & payment details"}</h3>
+      <p className="muted small">{ar ? "تظهر هذه البيانات للمستخدمين في صفحة الترقية. اترك الحقل فارغاً لإخفاء طريقة الدفع." : "Shown to users on the Upgrade page. Leave a method empty to hide it."}</p>
+      <div className="pay-config">
+        <label>{ar ? "السعر الشهري" : "Monthly price"}<input inputMode="decimal" value={config.monthly_price || ""} onChange={e => set("monthly_price", e.target.value)} dir="ltr"/></label>
+        <label>{ar ? "السعر السنوي" : "Yearly price"}<input inputMode="decimal" value={config.yearly_price || ""} onChange={e => set("yearly_price", e.target.value)} dir="ltr"/></label>
+        <label>{ar ? "العملة" : "Currency"}<input value={config.currency} maxLength={8} onChange={e => set("currency", e.target.value.toUpperCase())} dir="ltr"/></label>
+        <label>{ar ? "عنوان إنستاباي" : "InstaPay address"}<input value={config.instapay} maxLength={120} onChange={e => set("instapay", e.target.value)} dir="ltr" placeholder="name@instapay"/></label>
+        <label>{ar ? "رقم المحفظة (فودافون كاش…)" : "Wallet number (Vodafone Cash…)"}<input value={config.wallet} maxLength={120} onChange={e => set("wallet", e.target.value)} dir="ltr" placeholder="010…"/></label>
+        <label>{ar ? "بيانات الحساب البنكي" : "Bank account details"}<input value={config.bank} maxLength={400} onChange={e => set("bank", e.target.value)}/></label>
+        <label className="wide">{ar ? "تعليمات إضافية" : "Extra instructions"}<textarea value={config.instructions} maxLength={1000} rows={3} onChange={e => set("instructions", e.target.value)}/></label>
+      </div>
+      <div className="admin-actions"><button className="btn-glow" onClick={() => void save()}><Save size={14}/>{ar ? "حفظ" : "Save"}</button>{saved && <span className="form-ok">{ar ? "تم الحفظ" : "Saved"}</span>}</div>
+    </section>}
+  </>;
+}
+
 // ---------------------------------------------------------------- groups / messages / log
 
 function GroupsTab({ lang }: { lang: Language }) {
@@ -254,7 +338,7 @@ function MessagesTab({ lang }: { lang: Language }) {
 const ACTION_LABEL: Record<string, { ar: string; en: string }> = {
   suspend: { ar: "إيقاف", en: "Suspended" }, unsuspend: { ar: "إلغاء إيقاف", en: "Unsuspended" }, grant_admin: { ar: "منح صلاحية مشرف", en: "Granted admin" },
   revoke_admin: { ar: "إزالة صلاحية مشرف", en: "Removed admin" }, hide_leaderboard: { ar: "إخفاء من الترتيب", en: "Hid from leaderboards" },
-  show_leaderboard: { ar: "إظهار في الترتيب", en: "Showed on leaderboards" }, grant_premium: { ar: "منح المميز", en: "Granted premium" }, revoke_premium: { ar: "إزالة المميز", en: "Removed premium" }, delete_group: { ar: "حذف مجموعة", en: "Deleted group" }, delete_message: { ar: "حذف رسالة", en: "Deleted message" },
+  show_leaderboard: { ar: "إظهار في الترتيب", en: "Showed on leaderboards" }, grant_premium: { ar: "منح المميز", en: "Granted premium" }, approve_payment: { ar: "قبول دفعة", en: "Approved payment" }, reject_payment: { ar: "رفض دفعة", en: "Rejected payment" }, update_billing: { ar: "تعديل بيانات الدفع", en: "Updated payment details" }, revoke_premium: { ar: "إزالة المميز", en: "Removed premium" }, delete_group: { ar: "حذف مجموعة", en: "Deleted group" }, delete_message: { ar: "حذف رسالة", en: "Deleted message" },
 };
 
 function LogTab({ lang }: { lang: Language }) {

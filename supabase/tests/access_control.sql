@@ -642,4 +642,47 @@ select hama_test.ok((select count(*) from jsonb_array_elements(admin_recent_acti
 reset role;
 delete from app_admins;
 
+-- Manual payments -----------------------------------------------------------
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((select count(*) from billing_config) = 1, 'signed-in users can read payment details');
+select hama_test.ok(hama_test.try($$update billing_config set instapay = 'scam@pay'$$) <> 'ok' or (select instapay from billing_config) <> 'scam@pay', 'users cannot change payment details');
+select hama_test.ok(hama_test.try($$select admin_set_billing_config('{"instapay":"x"}')$$) = '42501', 'non-admins cannot change payment details');
+create temp table pr1 as select request_premium('monthly', 'instapay', 50, 'TX12345', 'paid today') id;
+select hama_test.ok((select status from premium_requests where id = (select id from pr1)) = 'pending', 'user can submit a payment request');
+select hama_test.ok(hama_test.try($$select request_premium('monthly', 'instapay', 50, 'TX999')$$) = '23505', 'only one pending request at a time');
+select hama_test.ok(hama_test.try($$select request_premium('weekly', 'instapay', 50, 'TX999')$$) <> 'ok', 'plan is validated');
+select hama_test.ok(hama_test.try($$update premium_requests set status = 'approved'$$) <> 'ok' or not exists (select 1 from premium_requests where status = 'approved'), 'users cannot approve their own request');
+select hama_test.ok(hama_test.try($$select admin_decide_premium_request((select id from pr1), true)$$) = '42501', 'non-admins cannot approve');
+select hama_test.as_user(:alice);
+select hama_test.ok((select count(*) from premium_requests) = 0, 'requests are private to their owner');
+reset role;
+insert into app_admins (user_id) values (:bob) on conflict do nothing;
+set role authenticated;
+select hama_test.as_user(:bob);
+select admin_set_billing_config('{"instapay":"hama@instapay","monthly_price":60}');
+select hama_test.ok((select instapay = 'hama@instapay' and monthly_price = 60 from billing_config), 'admin can set payment details');
+select hama_test.ok(jsonb_array_length(admin_premium_requests('pending')) = 1, 'admin sees pending requests');
+select admin_decide_premium_request((select id from pr1), true);
+select hama_test.as_user(:mallory);
+select hama_test.ok((my_account_status()->>'premium')::boolean, 'approval grants premium');
+select hama_test.ok((select expires_at between now() + interval '30 days' and now() + interval '32 days' from premium_users where user_id = auth.uid()), 'monthly approval gives about a month');
+create temp table pr2 as select request_premium('yearly', 'wallet', 400, 'VC-555') id;
+select hama_test.as_user(:bob);
+select hama_test.ok(hama_test.try($$select admin_decide_premium_request((select id from pr1), true)$$) = '22023', 'a request cannot be decided twice');
+select admin_decide_premium_request((select id from pr2), true);
+select hama_test.as_user(:mallory);
+select hama_test.ok((select expires_at > now() + interval '390 days' from premium_users where user_id = auth.uid()), 'renewal adds to the remaining time');
+create temp table pr3 as select request_premium('monthly', 'bank', 60, 'BANK-1') id;
+select cancel_premium_request((select id from pr3));
+select hama_test.ok(not exists (select 1 from premium_requests where id = (select id from pr3)), 'user can cancel a pending request');
+create temp table pr4 as select request_premium('monthly', 'bank', 60, 'BANK-2') id;
+select hama_test.as_user(:bob);
+select admin_decide_premium_request((select id from pr4), false, null, 'reference not found');
+select hama_test.as_user(:mallory);
+select hama_test.ok((select status = 'rejected' and admin_note = 'reference not found' from premium_requests where id = (select id from pr4)), 'rejection is visible to the user with a reason');
+reset role;
+delete from app_admins;
+delete from premium_users;
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'
