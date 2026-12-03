@@ -37,6 +37,11 @@ export async function startFocusSession(client: SupabaseClient, plannedSeconds: 
   return data as string;
 }
 
+export async function setSessionGalaxyKind(client: SupabaseClient, sessionId: string, kind: string) {
+  const { error } = await client.rpc("set_session_galaxy_kind", { p_session: sessionId, p_kind: kind });
+  if (error) throw error;
+}
+
 export async function completeFocusSession(client: SupabaseClient, sessionId: string): Promise<Record<string, unknown>> {
   const { data, error } = await client.rpc("complete_focus_session", { p_session_id: sessionId });
   if (error) throw error;

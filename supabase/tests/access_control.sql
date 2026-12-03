@@ -570,4 +570,37 @@ select hama_test.ok((select count(*) from jsonb_array_elements(admin_groups('tes
 reset role;
 delete from app_admins;
 
+-- Galaxy ------------------------------------------------------------------
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and session_id = (select id from s1) and kind = 'star') = 1, 'completed session became a star in the galaxy');
+select hama_test.ok(jsonb_array_length(get_galaxy()->'bodies') >= 1, 'get_galaxy returns my bodies');
+create temp table gs2 as select start_focus_session(1500) as id;
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from gs2), 'blackhole')$$) = '42501', 'locked galaxy kinds are refused');
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from gs2), 'dragon')$$) = '22023', 'unknown galaxy kinds are refused');
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from gs2), 'star')$$) = 'ok', 'unlocked kind can be chosen');
+select hama_test.ok(hama_test.try($$insert into galaxy_bodies(user_id, kind) values (auth.uid(), 'blackhole')$$) <> 'ok', 'bodies cannot be inserted directly');
+select hama_test.ok(hama_test.try($$update galaxy_bodies set kind = 'blackhole' where user_id = auth.uid()$$) <> 'ok' or not exists (select 1 from galaxy_bodies where kind = 'blackhole'), 'bodies cannot be edited directly');
+select hama_test.as_user(:alice);
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from gs2), 'star')$$) = 'P0002', 'cannot choose the kind of another user''s session');
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = '00000000-0000-0000-0000-00000000000c') = 0, 'other users'' bodies are not readable directly');
+select hama_test.ok(get_galaxy('no-such-user') is null, 'unknown galaxy is null');
+reset role;
+update user_progress set level = 6 where user_id = :mallory;
+update profiles set is_public = false where id = :mallory;
+update focus_sessions set started_at = now() - interval '25 minutes' where id = (select id from gs2);
+set role authenticated;
+select hama_test.as_user(:mallory);
+select set_session_galaxy_kind((select id from gs2), 'comet');
+select complete_focus_session((select id from gs2));
+select hama_test.ok((select kind from galaxy_bodies where session_id = (select id from gs2)) = 'comet', 'session becomes the chosen kind');
+select hama_test.ok((select count(*) from galaxy_bodies where session_id = (select id from gs2)) = 1, 'one body per session');
+reset role;
+create temp table gx_friends as select public.friendship_state(:bob, :mallory) = 'friends' as f;
+grant select on gx_friends to authenticated;
+set role authenticated;
+select hama_test.as_user(:bob);
+select hama_test.ok(get_galaxy('mallory') is null or (select f from gx_friends), 'private galaxy hidden from non-friends');
+reset role;
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

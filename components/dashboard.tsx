@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, Check, ChevronLeft, ChevronRight, CirclePlus, Flame, Play, Sparkles, Swords, Target, Trophy, Users } from "lucide-react";
+import { Award, Check, ChevronLeft, ChevronRight, CirclePlus, Flame, Orbit, Play, Sparkles, Swords, Target, Trophy, Users } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
@@ -9,7 +9,8 @@ import { TimerState } from "@/lib/timer";
 import { formatDuration, levelProgress, levelTitle, minutesOnDay, Stats, streakDays, weekChart } from "@/lib/progress";
 import { Task } from "@/lib/hama-data";
 import { FriendEntry, friendsOverview, FullProfile } from "@/lib/social-data";
-import { AchievementBadge, Avatar, displayName, LevelBadge, ProfileLink, Slogan, TitleTag, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { AchievementBadge, Avatar, displayName, LevelBadge, ProfileLink, Slogan, TitleTag, useNav, XpBar } from "@/components/game-ui";
+import { GalaxyMini } from "@/components/galaxy";
 import { describeEvent, metricValue, nextAchievements, QuestCard } from "@/components/achievements-page";
 import { achievementInfo } from "@/lib/achievements";
 import { LeaderboardPage } from "@/components/community-pages";
@@ -103,9 +104,10 @@ export function Dashboard({ lang, me, progress, stats, statsLoading, timer, time
         <p className="muted small">{ar ? `اليوم: ${formatDuration(todaySeconds, lang)} · ${sessionsToday} جلسة` : `Today: ${formatDuration(todaySeconds, lang)} · ${sessionsToday} session${sessionsToday === 1 ? "" : "s"}`}</p>
       </section>
 
-      {/* 5. World */}
-      <section className="glass-panel hub-world" onClick={() => go({ view: "world" })} role="link" tabIndex={0} onKeyDown={e => { if (e.key === "Enter") go({ view: "world" }); }}>
-        <WorldMini lang={lang} level={lp.level} stage={stats.stage}/>
+      {/* 5. Galaxy */}
+      <section className="glass-panel hub-world hub-galaxy" onClick={() => go({ view: "world" })} role="link" tabIndex={0} onKeyDown={e => { if (e.key === "Enter") go({ view: "world" }); }}>
+        <h3 className="panel-h"><Orbit size={16}/>{ar ? "مجرتك" : "Your galaxy"}</h3>
+        <GalaxyMini lang={lang} enabled={!!userId}/>
       </section>
 
       {/* 6. Friends focusing */}

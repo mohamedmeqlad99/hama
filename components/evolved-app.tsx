@@ -6,12 +6,14 @@ import { Language } from "@/lib/i18n";
 import { createTimerState, isFreshFocusStart, needsCompletionRecord, nextMode, pauseTimer, resetTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
 import { isValidUsername, readAuthRedirectError, resolveScreen, sanitizeUsername } from "@/lib/auth-flow";
 import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, weekChart, xpForSession } from "@/lib/progress";
-import { cancelFocusSession, completeFocusSession, deleteTask, fetchStats, fetchTasks, insertTask, listGroups, setRoomPresence, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
+import { cancelFocusSession, completeFocusSession, deleteTask, setSessionGalaxyKind, fetchStats, fetchTasks, insertTask, listGroups, setRoomPresence, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
 import { autoStatusFor, getOpenRoom, setAutoStatus } from "@/lib/focus-presence";
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
 import { GroupsView } from "@/components/social-views";
 import { Avatar, LevelBadge, NavContext, Slogan, XpBar } from "@/components/game-ui";
+import { DEMO_GALAXY, GalaxyPage, GalaxyScene } from "@/components/galaxy";
+import { readGalaxyKind } from "@/lib/galaxy";
 import { AdminPage } from "@/components/admin-page";
 import { AccountStatus, accountStatus, recordVisit } from "@/lib/admin-data";
 import { AchievementsPage } from "@/components/achievements-page";
@@ -21,14 +23,12 @@ import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/compo
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Award, Ban, Check, ChevronRight, CirclePlus, Compass, Flame, Globe2, Home, Languages, LockKeyhole, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Ban, Check, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
 
 const defaultDurations: Record<TimerMode,number>={focus:25,shortBreak:5,longBreak:15};
-const STAGE_NAMES={ar:["المخيم الأول","مدرسة صغيرة","القرية","المكتبة","المدينة"],en:["First Camp","Small School","Village","Library","City"]};
-const MILESTONE_HOURS=[0,5,20,50,100];
 const backend=Boolean(supabase);
 const HEARTBEAT_MS=120_000;
 
@@ -253,7 +253,7 @@ export default function EvolvedApp(){
     setTimer(started);
     if(fresh&&started.mode==="focus"&&supabase&&userId){
       startFocusSession(supabase,started.duration,focusTaskId)
-        .then(id=>setTimer(v=>v.mode==="focus"&&v.status!=="idle"&&!v.sessionId&&v.duration===started.duration?{...v,sessionId:id}:v))
+        .then(id=>{const client=supabase;if(client)void setSessionGalaxyKind(client,id,readGalaxyKind(Number.MAX_SAFE_INTEGER)).catch(()=>undefined);setTimer(v=>v.mode==="focus"&&v.status!=="idle"&&!v.sessionId&&v.duration===started.duration?{...v,sessionId:id}:v)})
         .catch(()=>setSyncError(ar?"لن تُحفظ هذه الجلسة في حسابك (تعذّر الاتصال).":"This session won't be saved to your account (connection failed)."));
     }
   };
@@ -327,7 +327,7 @@ export default function EvolvedApp(){
     deleteTask(supabase,task.id).catch(()=>{updateRemoteTasks(v=>[task,...v]);taskError()});
   };
 
-  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"عالمك النامي",en:"Your world"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"}};
+  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"مجرتك",en:"Galaxy"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"}};
   const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId,myLook:myProgress?{frame:myProgress.equipped.frame,effect:myProgress.equipped.effect}:undefined,notifyProgress:refreshProgress};
 
   if(screen==="boot")return <div className="boot"><div className="brand-mark large">هـ</div></div>;
@@ -357,7 +357,7 @@ export default function EvolvedApp(){
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
-  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Globe2},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
+  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Orbit},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
   const navGo=(key:View)=>key==="focus"?enterFocus():key==="profile"?go({view:"profile",username:myProfile?.username||profile?.username||undefined}):go({view:key});
   const timerActive=timer.status==="running"||timer.status==="paused";
 
@@ -388,7 +388,7 @@ export default function EvolvedApp(){
       {account?.suspended&&<p className="sync-error suspended-banner" role="alert"><Ban size={15}/>{ar?"حسابك موقوف، يمكنك التصفح فقط.":"Your account is suspended — you can browse but not post or focus."}{account.reason?` (${account.reason})`:""}</p>}
       <div className="view-stage" key={view+(route.username||"")}>
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
-      {view==="world"&&<WorldView lang={lang} stats={shownStats}/>}
+      {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
       {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
@@ -413,7 +413,7 @@ export default function EvolvedApp(){
 
 function Welcome({lang,setLang,theme,setTheme,onAuth}:{lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;onAuth:(m:"signup"|"login")=>void}){
  const ar=lang=== "ar";
- return <main className="welcome"><div className="welcome-tools"><button onClick={()=>setLang(ar?"en":"ar")}><Languages size={16}/>{ar?"English":"العربية"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")} aria-label={ar?"تبديل المظهر":"Toggle theme"}>{theme=== "dark"?<Sun size={17}/>:<Moon size={17}/>}</button></div><section className="welcome-copy"><div className="welcome-brand"><div className="brand-mark large">هـ</div><strong>Hama | هَمّة</strong></div><Slogan size="xl" lang={lang} className="welcome-slogan"/><p className="welcome-kicker">{ar?"رحلتك تبدأ بخطوة":"Your journey starts with one step"}</p><h1>{ar?"ابنِ عالمك بالتركيز":"Build a world through focus"}</h1><p className="welcome-desc">{ar?"حوّل وقت تركيزك إلى رحلة مرئية، مهام ذات معنى، ومجتمع يساندك.":"Turn focused time into a living world, meaningful tasks, and a community that keeps you accountable."}</p><div className="welcome-actions"><button className="primary-cta" onClick={()=>onAuth("signup")}>{ar?"إنشاء حساب":"Create account"}<ChevronRight size={18}/></button><button className="secondary-cta" onClick={()=>onAuth("login")}>{ar?"تسجيل الدخول":"Log in"}</button></div></section><section className="world-preview"><div className="sun-orb"/><div className="preview-skyline"><i/><i/><i/><i/><i/></div><div className="preview-land"><div className="campfire"><b/><span/></div><div className="preview-path"/><div className="preview-tree t1"/><div className="preview-tree t2"/><div className="preview-house"><i/><b/></div></div><div className="preview-level"><span>{ar?"المستوى 1":"Level 1"}</span><div><i/></div></div></section></main>
+ return <main className="welcome"><div className="welcome-tools"><button onClick={()=>setLang(ar?"en":"ar")}><Languages size={16}/>{ar?"English":"العربية"}</button><button onClick={()=>setTheme(theme=== "dark"?"light":"dark")} aria-label={ar?"تبديل المظهر":"Toggle theme"}>{theme=== "dark"?<Sun size={17}/>:<Moon size={17}/>}</button></div><section className="welcome-copy"><div className="welcome-brand"><div className="brand-mark large">هـ</div><strong>Hama | هَمّة</strong></div><Slogan size="xl" lang={lang} className="welcome-slogan"/><p className="welcome-kicker">{ar?"رحلتك تبدأ بخطوة":"Your journey starts with one step"}</p><h1>{ar?"ابنِ مجرتك بالتركيز":"Build a galaxy through focus"}</h1><p className="welcome-desc">{ar?"كل جلسة تركيز تضيف نجماً أو كوكباً إلى مجرتك، مع مهام ذات معنى ومجتمع يساندك.":"Every focus session adds a star or a planet to your galaxy, alongside meaningful tasks and a community that keeps you accountable."}</p><div className="welcome-actions"><button className="primary-cta" onClick={()=>onAuth("signup")}>{ar?"إنشاء حساب":"Create account"}<ChevronRight size={18}/></button><button className="secondary-cta" onClick={()=>onAuth("login")}>{ar?"تسجيل الدخول":"Log in"}</button></div></section><section className="world-preview galaxy-preview"><GalaxyScene bodies={DEMO_GALAXY} lang={lang} interactive={false} className="gx-fill"/></section></main>
 }
 
 function AuthView({mode,lang,setMode,initialMessage,onBack,onSuccess}:{mode:"signup"|"login";lang:Language;setMode:(m:"signup"|"login")=>void;initialMessage:string;onBack:()=>void;onSuccess:()=>void}){
@@ -462,8 +462,6 @@ function Onboarding({lang,userId,onComplete}:{lang:Language;userId:string;onComp
 
 const priorityLabel=(priority:Task["priority"],ar:boolean)=>({low:ar?"منخفضة":"Low",medium:ar?"متوسطة":"Medium",high:ar?"عالية":"High"})[priority];
 
-function WorldView({lang,stats}:{lang:Language;stats:Stats}){const ar=lang=== "ar";const {stage,level,journeyMinutes}=stats;return <div className="journey-page"><div className="journey-header"><div><p>{ar?"رحلة همّتك":"Your Journey"}</p><h1>{STAGE_NAMES[lang][stage-1]}</h1></div><div className="journey-level"><small>LV</small><strong>{level}</strong></div></div><div className="big-world"><div className="world-cloud c1"/><div className="world-cloud c2"/><div className="world-mountain m1"/><div className="world-mountain m2"/><div className="world-ground"><div className="large-path"/><div className="large-house"><i/><b/></div><div className="large-library"><i/><b/></div>{stage>=3&&<div className="landmark"><i/></div>}<div className="world-tree wt1"/><div className="world-tree wt2"/><div className="world-tree wt3"/><div className="world-camp"><i/></div></div><div className="world-status"><Trophy size={16}/><span>{journeyMinutes} {ar?"دقيقة تركيز محتسبة":"journey minutes"}</span></div></div><div className="milestones"><h3>{ar?"محطات الرحلة":"Journey milestones"}</h3>{MILESTONE_HOURS.map((hours,i)=><div className={journeyMinutes>=hours*60?"milestone unlocked":"milestone"} key={hours}><span>{i+1}</span><div><strong>{STAGE_NAMES[lang][i]}</strong><small>{hours} {ar?"ساعة تركيز":"focus hours"}</small></div>{journeyMinutes>=hours*60?<Check size={16}/>:<LockKeyhole size={14}/>}</div>)}</div><p className="journey-note">{ar?"الجلسات الأقصر من 5 دقائق تُسجَّل لكنها لا تُحتسب في الرحلة أو نقاط الخبرة.":"Sessions shorter than 5 minutes are recorded but don't count toward XP or your journey."}</p></div>
-}
 
 function TasksView({tasks,onAdd,onToggle,onRemove,lang}:{tasks:Task[];onAdd:(title:string)=>void;onToggle:(task:Task)=>void;onRemove:(task:Task)=>void;lang:Language}){const ar=lang=== "ar";const [title,setTitle]=useState("");const add=()=>{if(!title.trim())return;onAdd(title);setTitle("")};const open=tasks.filter(t=>!t.done),done=tasks.filter(t=>t.done);
  const row=(task:Task)=><div className={`task-v2 ${task.done?"done":""}`} key={task.id}><button onClick={()=>onToggle(task)} aria-pressed={task.done} aria-label={task.title}>{task.done&&<Check size={12}/>}</button><span>{task.title}</span><small className="muted">{priorityLabel(task.priority,ar)}</small><button className="task-remove" onClick={()=>onRemove(task)} aria-label={ar?"حذف":"Delete"}><Trash2 size={14}/></button></div>;
