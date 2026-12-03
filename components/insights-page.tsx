@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
 import { bestHour, dailySeries, hourHeatmap, InsightSession, inRange, monthlySeries, Range, summary, toCsv, topTasks } from "@/lib/insights";
-import { SignInRequired } from "@/components/game-ui";
+import { SignInRequired, useNav } from "@/components/game-ui";
 
 async function loadSessions(userId: string): Promise<InsightSession[]> {
   if (!supabase) return [];
@@ -28,6 +28,7 @@ const hourLabel = (h: number, ar: boolean) => new Date(2026, 0, 1, h).toLocaleTi
 
 export function InsightsPage({ lang, userId, premium, load = loadSessions }: { lang: Language; userId: string | null; premium: boolean; load?: (userId: string) => Promise<InsightSession[]> }) {
   const ar = lang === "ar";
+  const { go } = useNav();
   const [range, setRange] = useState<Range>("month");
   const [state, setState] = useState<{ userId: string; sessions: InsightSession[] | null; error: boolean } | null>(null);
   useEffect(() => {
@@ -115,7 +116,7 @@ export function InsightsPage({ lang, userId, premium, load = loadSessions }: { l
       </>}
       {!premium && <div className="insights-lock"><div><Crown size={26}/><h3>{ar ? "التحليلات ميزة مميزة" : "Insights are a Premium feature"}</h3>
         <p>{ar ? "تقارير شهرية وسنوية، خريطة أفضل ساعات تركيزك، وقتك على كل مهمة، وتصدير CSV." : "Monthly and yearly reports, your best focus hours, time per task, and CSV export."}</p>
-        <small>{ar ? "الاشتراك المميز قادم قريباً." : "Premium is coming soon."}</small></div></div>}
+        <button className="btn-glow" onClick={() => go({ view: "upgrade" })}><Crown size={15}/>{ar ? "ترقية إلى المميز" : "Upgrade to Premium"}</button></div></div>}
     </div>
   </div>;
 }

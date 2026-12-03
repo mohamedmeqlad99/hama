@@ -1302,3 +1302,44 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .share-designs button svg { color: #f3c36b; }
 .share-designs button:disabled { opacity: .5; cursor: not-allowed; }
 .share-preview.story { aspect-ratio: 9 / 16; height: min(62vh, 640px); width: auto; margin-inline: auto; }
+
+/* Upgrade (manual payments) */
+.upgrade-page .page-hero h1 { display: flex; align-items: center; flex-wrap: wrap; }
+.upgrade-status { padding: 12px 16px; border-radius: 14px; background: var(--gold-soft); border: 1px solid rgba(243, 195, 107, .35); color: var(--text); font-size: 14px; margin: 0 0 14px; }
+.upgrade-perks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.upgrade-perks div { display: grid; gap: 3px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(243, 195, 107, .1), transparent 60%), var(--surface); border: 1px solid rgba(243, 195, 107, .25); }
+.upgrade-perks svg { color: var(--gold); }
+.upgrade-perks small { color: var(--muted); font-size: 12.5px; }
+.upgrade-form { display: grid; gap: 12px; }
+.upgrade-form .panel-h { margin: 8px 0 0; }
+.plan-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.plan-pick button { position: relative; display: grid; gap: 4px; padding: 16px; border-radius: 16px; text-align: start; color: var(--text); background: var(--surface); border: 1.5px solid var(--border-strong); }
+.plan-pick button.on { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.plan-pick span { font-size: 22px; font-weight: 800; }
+.plan-pick small { position: absolute; top: 12px; inset-inline-end: 12px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; color: #2a1a00; background: var(--gold); }
+.method-pick { flex-wrap: wrap; }
+.pay-to { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--surface-strong); border: 1px dashed var(--border-strong); }
+.pay-to div { display: grid; min-width: 0; }
+.pay-to small { color: var(--muted); font-size: 12px; }
+.pay-to b { font-size: 18px; overflow-wrap: anywhere; }
+.pay-instructions { margin: 0; white-space: pre-line; }
+.pay-fields, .pay-config { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+.pay-fields label, .pay-config label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.pay-fields .wide, .pay-config .wide { grid-column: 1 / -1; }
+.pay-fields input, .pay-config input, .pay-config textarea { height: 42px; padding: 0 12px; border-radius: 10px; color: var(--text); background: var(--surface-strong); border: 1px solid var(--border); font: inherit; }
+.pay-config textarea { height: auto; padding: 10px 12px; resize: vertical; }
+.form-ok { color: var(--success); font-size: 14px; margin: 0; }
+.my-requests, .pay-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.my-requests li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.my-requests li > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.my-requests small, .pay-requests small { color: var(--muted); font-size: 12px; }
+.req-note { color: var(--text) !important; font-style: italic; }
+.chip.req-pending { color: var(--gold); border-color: rgba(243, 195, 107, .35); }
+.chip.req-approved { color: var(--success); border-color: rgba(110, 231, 183, .35); }
+.chip.req-rejected { color: var(--danger); border-color: rgba(244, 139, 149, .4); }
+.pay-requests li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.pay-requests .pr-who, .pay-requests .pr-pay { display: grid; gap: 2px; min-width: 0; }
+.pay-requests .pr-who .chip { width: fit-content; height: 22px; font-size: 11px; }
+.pr-ref { font-family: ui-monospace, monospace; color: var(--text); }
+.pr-date { white-space: nowrap; }
+@media (max-width: 760px) { .pay-requests li { grid-template-columns: 1fr; } .plan-pick { grid-template-columns: 1fr; } }
