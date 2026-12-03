@@ -9,6 +9,7 @@ const logo = Aref_Ruqaa({ subsets: ["arabic"], weight: ["700"], variable: "--fon
 const display = Space_Grotesk({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://hamma.site"),
   title: "Hama | هَمّة",
   description: "Focus deeper. Achieve more.",
   // Google Search Console ownership check (HTML tag method), set in Vercel env.

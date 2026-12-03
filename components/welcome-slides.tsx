@@ -39,7 +39,7 @@ const SLIDES: Slide[] = [
   { key: "share", icon: Share2,
     title: { ar: "شارك إنجازك", en: "Share your day" },
     text: { ar: "حوّل يومك إلى صورة أنيقة جاهزة للنشر على X أو في القصص.", en: "Turn your day into a sharp image, ready for X or your stories." },
-    visual: lang => <div className="ws-card" dir="ltr"><small>{lang === "ar" ? "تركيزي اليوم" : "MY FOCUS TODAY"}</small><b>2h 15m</b><div className="ws-bars mini">{bars.map((v, i) => <i key={i} style={{ height: `${Math.max(4, v / 1.2)}%` }} className={i === bars.length - 1 ? "on" : ""}/>)}</div><em>hama-alpha-two.vercel.app</em></div> },
+    visual: lang => <div className="ws-card" dir="ltr"><small>{lang === "ar" ? "تركيزي اليوم" : "MY FOCUS TODAY"}</small><b>2h 15m</b><div className="ws-bars mini">{bars.map((v, i) => <i key={i} style={{ height: `${Math.max(4, v / 1.2)}%` }} className={i === bars.length - 1 ? "on" : ""}/>)}</div><em>hamma.site</em></div> },
   { key: "premium", icon: Crown,
     title: { ar: "هَمّة المميزة", en: "Hama Premium" },
     text: { ar: "أجرام حصرية، تحليلات عميقة لأفضل ساعاتك، تصاميم مشاركة إضافية، وبلا إعلانات.", en: "Exclusive galaxy bodies, deep insights into your best hours, extra share designs, and no ads." },
