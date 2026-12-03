@@ -162,7 +162,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
     </header>
 
     {!showSummary && <TodayPanel lang={lang} today={today} compact={state === "running"} onOpen={() => setStatsOpen(true)}/>}
-    {statsOpen && !showSummary && <StatsOverlay lang={lang} today={today} level={level} totalXp={totalXp} shareName={shareName} onClose={() => setStatsOpen(false)}/>}
+    {statsOpen && !showSummary && <StatsOverlay premium={premium} lang={lang} today={today} level={level} totalXp={totalXp} shareName={shareName} onClose={() => setStatsOpen(false)}/>}
     {!showSummary && <main className="fw-center">
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       {isFocus && (state === "running" || state === "paused") && <FormingBody kind={galaxyKind} progress={progress} lang={lang} paused={state === "paused"}/>}
@@ -325,7 +325,7 @@ function TodayPanel({ lang, today, compact, onOpen }: { lang: Language; today: T
 }
 
 /** Full statistics view opened from the Today card. */
-function StatsOverlay({ lang, today, level, totalXp, shareName, onClose }: { lang: Language; today: TodayStats; level: number; totalXp: number; shareName: string | null; onClose: () => void }) {
+function StatsOverlay({ lang, today, level, totalXp, shareName, onClose, premium }: { lang: Language; today: TodayStats; level: number; totalXp: number; shareName: string | null; onClose: () => void; premium: boolean }) {
   const [sharing, setSharing] = useState(false);
   const ar = lang === "ar";
   const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
@@ -339,7 +339,7 @@ function StatsOverlay({ lang, today, level, totalXp, shareName, onClose }: { lan
     <section className="fw-stats" role="dialog" aria-modal="true" aria-label={ar ? "إحصاءاتك" : "Your statistics"}>
       <button className="fw-icon fw-stats-close" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"}><X size={18}/></button>
       <button className="fw-share-btn" onClick={() => setSharing(true)}><Share2 size={15}/>{ar ? "شارك كصورة" : "Share as image"}</button>
-      {sharing && <ShareCardDialog lang={lang} onClose={() => setSharing(false)} stats={{ seconds: today.seconds, sessions: today.sessions, xp: today.xp, streak: today.streak, level, week: today.week, name: shareName }}/>}
+      {sharing && <ShareCardDialog premium={premium} lang={lang} onClose={() => setSharing(false)} stats={{ seconds: today.seconds, sessions: today.sessions, xp: today.xp, streak: today.streak, level, week: today.week, name: shareName }}/>}
       <Slogan size="lg" lang={lang} className="fw-stats-slogan"/>
       <div className="fw-stats-top">
         <div className="fw-goal-ring" role="img" aria-label={ar ? `إجمالي التركيز اليوم: ${n(hours)} ساعة و${n(minutes)} دقيقة` : `Total focus today: ${hours} hours ${minutes} minutes`}>

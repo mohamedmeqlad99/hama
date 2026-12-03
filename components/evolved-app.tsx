@@ -14,6 +14,7 @@ import { GroupsView } from "@/components/social-views";
 import { Avatar, LevelBadge, NavContext, PremiumBadge, Slogan, XpBar } from "@/components/game-ui";
 import { DEMO_GALAXY, GalaxyPage, GalaxyScene } from "@/components/galaxy";
 import { readGalaxyKind } from "@/lib/galaxy";
+import { InsightsPage } from "@/components/insights-page";
 import { AdminPage } from "@/components/admin-page";
 import { AccountStatus, accountStatus, recordVisit } from "@/lib/admin-data";
 import { AchievementsPage } from "@/components/achievements-page";
@@ -23,7 +24,7 @@ import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/compo
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Award, Ban, Check, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Ban, BarChart3, Check, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
@@ -333,7 +334,7 @@ export default function EvolvedApp(){
     deleteTask(supabase,task.id).catch(()=>{updateRemoteTasks(v=>[task,...v]);taskError()});
   };
 
-  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"مجرتك",en:"Galaxy"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"}};
+  const titles:Record<View,{ar:string;en:string}>={home:{ar:"الرئيسية",en:"Home"},focus:{ar:"التركيز",en:"Focus"},world:{ar:"مجرتك",en:"Galaxy"},tasks:{ar:"المهام",en:"Tasks"},groups:{ar:"المجموعات",en:"Study groups"},friends:{ar:"الأصدقاء",en:"Friends"},leaderboard:{ar:"المتصدرون",en:"Leaderboard"},discover:{ar:"اكتشف",en:"Discover"},achievements:{ar:"الإنجازات",en:"Achievements"},profile:{ar:"الملف الشخصي",en:"Profile"},settings:{ar:"الإعدادات",en:"Settings"},admin:{ar:"لوحة الإدارة",en:"Admin"},insights:{ar:"التحليلات",en:"Insights"}};
   const navCtx={go,lang,myAvatarPath:myProfile?.avatar_path??null,myId:userId,myLook:myProgress?{frame:myProgress.equipped.frame,effect:myProgress.equipped.effect}:undefined,notifyProgress:refreshProgress};
 
   if(screen==="boot")return <div className="boot"><div className="brand-mark large">هـ</div></div>;
@@ -363,7 +364,7 @@ export default function EvolvedApp(){
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
-  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Orbit},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
+  const nav:{key:View;icon:typeof Home;badge?:number}[]=[{key:"home",icon:Home},{key:"focus",icon:Flame},{key:"world",icon:Orbit},{key:"tasks",icon:Check},{key:"groups",icon:Users},{key:"friends",icon:UserRound,badge:incoming},{key:"leaderboard",icon:Trophy},{key:"discover",icon:Compass},{key:"achievements",icon:Award},{key:"profile",icon:Settings},...(userId?[{key:"insights" as View,icon:BarChart3}]:[]),{key:"settings",icon:Settings},...(account?.admin?[{key:"admin" as View,icon:Shield}]:[])];
   const navGo=(key:View)=>key==="focus"?enterFocus():key==="profile"?go({view:"profile",username:myProfile?.username||profile?.username||undefined}):go({view:key});
   const timerActive=timer.status==="running"||timer.status==="paused";
 
@@ -396,6 +397,7 @@ export default function EvolvedApp(){
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
       {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId} premium={!!account?.premium}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
+      {view==="insights"&&<InsightsPage lang={lang} userId={userId} premium={!!account?.premium}/>}
       {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
       {view==="friends"&&<FriendsPage lang={lang} userId={userId} onIncomingCount={setIncoming}/>}
