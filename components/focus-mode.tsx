@@ -12,7 +12,7 @@ import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-u
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
-import { GalaxyKind, GALAXY_KIND_KEY, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
+import { GalaxyKind, GALAXY_KIND_KEY, isKindUnlocked, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
 import { KindIcon, KindPicker } from "@/components/galaxy";
 
 export interface CompletionResult {
@@ -66,8 +66,10 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
   const [sound, setSound] = useState<AmbientKind>(() => readPref<AmbientKind>("hama.focus.sound", "off"));
   const [volume, setVolume] = useState(() => readPref("hama.focus.volume", 0.6));
   const [soundOpen, setSoundOpen] = useState(false);
-  const [galaxyKind, setGalaxyKind] = useState<GalaxyKind>(() => readGalaxyKind(level));
-  const pickKind = (k: GalaxyKind) => { setGalaxyKind(k); try { localStorage.setItem(GALAXY_KIND_KEY, k); } catch {} };
+  // Remember the raw choice; show it only once the level allows it (the level may still be loading).
+  const [savedKind, setSavedKind] = useState<GalaxyKind>(() => readGalaxyKind(Number.MAX_SAFE_INTEGER));
+  const galaxyKind: GalaxyKind = isKindUnlocked(savedKind, level) ? savedKind : "star";
+  const pickKind = (k: GalaxyKind) => { setSavedKind(k); try { localStorage.setItem(GALAXY_KIND_KEY, k); } catch {} };
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const player = useRef<AmbientPlayer | null>(null);
