@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock3, Coffee, Crown, Flame, Home, LogOut, Maximize2, Target, X, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import { Check, Clock3, Share2, Coffee, Crown, Flame, Home, LogOut, Maximize2, Target, X, Pause, Play, RotateCcw, SkipForward, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
 import { Language } from "@/lib/i18n";
 import { TimerMode, TimerState } from "@/lib/timer";
 import { EnvironmentId, environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments, ENVIRONMENTS, xpForSession } from "@/lib/progress";
@@ -14,6 +14,7 @@ import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
 import { GalaxyKind, GALAXY_KIND_KEY, isKindUnlocked, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
 import { FormingBody, KindIcon, KindPicker } from "@/components/galaxy";
+import { ShareCardDialog } from "@/components/share-card";
 
 export interface CompletionResult {
   xp: number; level: number; previous_level: number; total_xp: number; streak: number;
@@ -53,11 +54,11 @@ const ARC_PATH = `M ${ARC.cx - ARC.rx} ${ARC.cy} A ${ARC.rx} ${ARC.ry} 0 0 1 ${A
 export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number; week: { name: string; v: number }[] }
 
 export function FocusMode({ lang, timer, time, durations, level, totalXp, today, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
-  completion, onSummaryAction, onCompleteTask }: {
+  completion, onSummaryAction, onCompleteTask, shareName = null }: {
   lang: Language; timer: TimerState; time: string; durations: Record<TimerMode, number>; level: number; totalXp: number; today: TodayStats;
   tasks: Task[]; taskId: string | null; onSelectTask: (id: string | null) => void;
   onToggle: () => void; onEnd: () => void; onSkip: () => void; onExit: () => void; onSetFocusMinutes: (m: number) => void;
-  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void;
+  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void; shareName?: string | null;
 }) {
   const ar = lang === "ar";
   const unlocked = unlockedEnvironments(level);
@@ -161,7 +162,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
     </header>
 
     {!showSummary && <TodayPanel lang={lang} today={today} compact={state === "running"} onOpen={() => setStatsOpen(true)}/>}
-    {statsOpen && !showSummary && <StatsOverlay lang={lang} today={today} level={level} totalXp={totalXp} onClose={() => setStatsOpen(false)}/>}
+    {statsOpen && !showSummary && <StatsOverlay lang={lang} today={today} level={level} totalXp={totalXp} shareName={shareName} onClose={() => setStatsOpen(false)}/>}
     {!showSummary && <main className="fw-center">
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       {isFocus && (state === "running" || state === "paused") && <FormingBody kind={galaxyKind} progress={progress} lang={lang} paused={state === "paused"}/>}
@@ -324,7 +325,8 @@ function TodayPanel({ lang, today, compact, onOpen }: { lang: Language; today: T
 }
 
 /** Full statistics view opened from the Today card. */
-function StatsOverlay({ lang, today, level, totalXp, onClose }: { lang: Language; today: TodayStats; level: number; totalXp: number; onClose: () => void }) {
+function StatsOverlay({ lang, today, level, totalXp, shareName, onClose }: { lang: Language; today: TodayStats; level: number; totalXp: number; shareName: string | null; onClose: () => void }) {
+  const [sharing, setSharing] = useState(false);
   const ar = lang === "ar";
   const n = (v: number) => v.toLocaleString(ar ? "ar-EG" : "en-US");
   const pct = Math.min(1, today.seconds / DAILY_GOAL_SECONDS);
@@ -336,6 +338,8 @@ function StatsOverlay({ lang, today, level, totalXp, onClose }: { lang: Language
   return <div className="fw-stats-veil" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className="fw-stats" role="dialog" aria-modal="true" aria-label={ar ? "إحصاءاتك" : "Your statistics"}>
       <button className="fw-icon fw-stats-close" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"}><X size={18}/></button>
+      <button className="fw-share-btn" onClick={() => setSharing(true)}><Share2 size={15}/>{ar ? "شارك كصورة" : "Share as image"}</button>
+      {sharing && <ShareCardDialog lang={lang} onClose={() => setSharing(false)} stats={{ seconds: today.seconds, sessions: today.sessions, xp: today.xp, streak: today.streak, level, week: today.week, name: shareName }}/>}
       <Slogan size="lg" lang={lang} className="fw-stats-slogan"/>
       <div className="fw-stats-top">
         <div className="fw-goal-ring" role="img" aria-label={ar ? `إجمالي التركيز اليوم: ${n(hours)} ساعة و${n(minutes)} دقيقة` : `Total focus today: ${hours} hours ${minutes} minutes`}>
