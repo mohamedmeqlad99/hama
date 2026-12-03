@@ -27,3 +27,13 @@ describe("galaxy", () => {
     expect(layoutGalaxy(bodies(400))[0].size).toBeLessThan(layoutGalaxy(bodies(5))[0].size);
   });
 });
+
+import { constellationLinks } from "./galaxy";
+describe("constellations", () => {
+  const at = (d: string) => ({ created_at: `${d}T12:00:00` });
+  it("links same-day bodies and marks streak days", () => {
+    const links = constellationLinks([at("2026-12-01"), at("2026-12-01"), at("2026-12-02"), at("2026-12-02"), at("2026-12-05"), at("2026-12-05")]);
+    expect(links).toEqual([{ a: 0, b: 1, streak: true }, { a: 2, b: 3, streak: true }, { a: 4, b: 5, streak: false }]);
+  });
+  it("a single body makes no links", () => { expect(constellationLinks([at("2026-12-01")])).toEqual([]); });
+});

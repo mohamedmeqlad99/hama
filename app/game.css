@@ -1208,3 +1208,29 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .fb.done .fb-body { animation: fb-flash 1.2s ease-out; }
 @keyframes fb-flash { 30% { filter: brightness(2.2) drop-shadow(0 0 14px #fff); } }
 @media (prefers-reduced-motion: reduce) { .fb-dust, .fb-mote { animation: none; } }
+
+/* Share card */
+.fw-share-btn { position: absolute; top: 16px; inset-inline-start: 16px; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px;
+  color: #ede9fe; font-size: 13px; font-weight: 600; background: rgba(124, 58, 237, .28); border: 1px solid rgba(196, 181, 253, .45); z-index: 2; }
+.fw-share-btn:hover { background: rgba(124, 58, 237, .45); }
+.share-veil { position: fixed; z-index: 60; }
+.share-dialog { position: relative; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 22px; border-radius: 22px; color: #eef1fb;
+  background: rgba(10, 12, 32, .96); border: 1px solid rgba(148, 168, 230, .22); box-shadow: 0 40px 120px -30px rgba(0, 0, 0, .8); }
+.share-dialog h3 { margin: 0 0 14px; font-size: 18px; }
+.share-preview { aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #060818; border: 1px solid rgba(255, 255, 255, .08); display: grid; place-items: center; }
+.share-preview img { width: 100%; height: 100%; display: block; }
+.share-loading { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(196, 181, 253, .25); border-top-color: #c4b5fd; animation: gx-orbit .9s linear infinite; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.share-actions button { display: inline-flex; align-items: center; gap: 8px; }
+.share-actions button:disabled { opacity: .5; }
+.share-hint { margin: 12px 0 0; font-size: 12.5px; color: #9aa3c4; }
+.share-actions .share-x { height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 700; color: #0b0e1c; background: linear-gradient(180deg, #fff, #dfe4fb); border: 0; }
+.share-actions .share-sec { height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 600; color: #eef1fb; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .16); }
+.gx-link { stroke: rgba(196, 181, 253, .28); stroke-width: 1.1; stroke-dasharray: 3 4; }
+.gx-link.streak { stroke: rgba(253, 224, 138, .6); stroke-width: 1.5; stroke-dasharray: none; filter: drop-shadow(0 0 3px rgba(253, 224, 138, .8)); }
+.gx-card .gx-task { color: #c4b5fd; }
+.gx-rename { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; width: fit-content; font-size: 12px; color: #c4b5fd; }
+.gx-rename-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.gx-rename-form input { height: 30px; min-width: 0; width: 170px; padding: 0 10px; border-radius: 8px; color: #eef1fb; background: rgba(255, 255, 255, .08); border: 1px solid rgba(196, 181, 253, .35); }
+.gx-rename-form button { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #0b0e1c; background: #c4b5fd; }
+.gx-err { color: #fda4af !important; }

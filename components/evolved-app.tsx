@@ -352,7 +352,7 @@ export default function EvolvedApp(){
     week:weekChart(shownStats.sessions,ar?"ar":"en"),
   };
   if(view==="focus")return <NavContext.Provider value={navCtx}>
-    <FocusMode lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
+    <FocusMode shareName={myProfile?.display_name||myProfile?.username||null} lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
       onToggle={toggleTimer} onEnd={endSession} onSkip={()=>beginFrom(nextMode(timer,durations))} onExit={exitFocus} onSetFocusMinutes={setFocusMinutes}
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;

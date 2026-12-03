@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, PointerEvent as ReactPointerEvent, useContext, useEffect, useId, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
-import { Lock, Minus, Orbit, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Lock, Minus, Orbit, Pencil, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
-import { ARMS, GalaxyBody, GalaxyKind, galaxyCounts, GALAXY_KINDS, isKindUnlocked, kindInfo, layoutGalaxy, nextKindUnlock, PlacedBody, rng } from "@/lib/galaxy";
+import { ARMS, constellationLinks, GalaxyBody, GalaxyKind, galaxyCounts, GALAXY_KINDS, isKindUnlocked, kindInfo, layoutGalaxy, nextKindUnlock, PlacedBody, rng } from "@/lib/galaxy";
 
 // ---------------------------------------------------------------- shared SVG defs
 
@@ -138,12 +138,14 @@ function Backdrop({ uid, seed, count }: { uid: string; seed: number; count: numb
   </>;
 }
 
-export function GalaxyScene({ bodies, lang, interactive = true, highlightId, className = "", seed = 7 }: {
+export function GalaxyScene({ bodies, lang, interactive = true, highlightId, className = "", seed = 7, onRename }: {
   bodies: GalaxyBody[]; lang: Language; interactive?: boolean; highlightId?: number | string | null; className?: string; seed?: number;
+  onRename?: (id: GalaxyBody["id"], name: string) => Promise<void>;
 }) {
   const ar = lang === "ar";
   const uid = "gx" + useId().replace(/:/g, "");
   const placed = useMemo(() => layoutGalaxy(bodies, R - 40), [bodies]);
+  const links = useMemo(() => constellationLinks(bodies), [bodies]);
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
   const [picked, setPicked] = useState<PlacedBody | null>(null);
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
@@ -176,6 +178,8 @@ export function GalaxyScene({ bodies, lang, interactive = true, highlightId, cla
         <GalaxyDefs uid={uid}/>
         <g>
           <Backdrop uid={uid} seed={seed} count={bodies.length}/>
+          <g className="gx-links">{links.map(l => { const a = placed[l.a], b = placed[l.b]; return <line key={`${l.a}-${l.b}`} x1={f1(a.x)} y1={f1(a.y * TILT)} x2={f1(b.x)} y2={f1(b.y * TILT)}
+            className={l.streak ? "gx-link streak" : "gx-link"}/>; })}</g>
           {placed.map(p => <g key={p.id} transform={`translate(${f1(p.x)} ${f1(p.y * TILT)})`} className={`gx-body ${p.id === highlightId ? "gx-new" : ""} ${picked?.id === p.id ? "on" : ""}`}
             onClick={() => { if (interactive && !drag.current?.moved) setPicked(p); }}>
             {interactive && <circle r={Math.max(p.size * 2, 12)} fill="transparent"/>}
@@ -192,8 +196,10 @@ export function GalaxyScene({ bodies, lang, interactive = true, highlightId, cla
     </div>}
     {picked && <div className="gx-card" role="dialog">
       <KindIcon kind={picked.kind} size={48} hue={picked.hue}/>
-      <div><b>{kindInfo(picked.kind)[lang]}</b><small>{new Date(picked.created_at).toLocaleDateString(ar ? "ar" : "en", { day: "numeric", month: "long", year: "numeric" })}</small>
-        <small>{ar ? `وُلد من ${formatDuration(picked.minutes * 60, lang)} تركيز` : `Born from ${formatDuration(picked.minutes * 60, lang)} of focus`}</small></div>
+      <div><b>{picked.name || kindInfo(picked.kind)[lang]}</b>{picked.name && <small>{kindInfo(picked.kind)[lang]}</small>}
+        {picked.task && <small className="gx-task">{ar ? "مهمة: " : "Task: "}{picked.task}</small>}<small>{new Date(picked.created_at).toLocaleDateString(ar ? "ar" : "en", { day: "numeric", month: "long", year: "numeric" })}</small>
+        <small>{ar ? `وُلد من ${formatDuration(picked.minutes * 60, lang)} تركيز` : `Born from ${formatDuration(picked.minutes * 60, lang)} of focus`}</small>
+        {onRename && <RenameBody key={picked.id} lang={lang} initial={picked.name || picked.task?.slice(0, 40) || ""} onSave={async name => { await onRename(picked.id, name); setPicked({ ...picked, name: name.trim() || null }); }}/>}</div>
       <button onClick={() => setPicked(null)} aria-label={ar ? "إغلاق" : "Close"}><X size={15}/></button>
     </div>}
   </div>;
@@ -204,6 +210,21 @@ export const DEMO_GALAXY: GalaxyBody[] = (() => {
   const r = rng(2026), kinds = GALAXY_KINDS.map(k => k.id);
   return Array.from({ length: 70 }, (_, i) => ({ id: i, kind: r() < .5 ? "star" : kinds[Math.floor(r() * kinds.length)], seed: Math.floor(r() * 1e9), minutes: 15 + Math.floor(r() * 60), created_at: "2026-01-01T00:00:00Z" }));
 })();
+
+function RenameBody({ lang, initial, onSave }: { lang: Language; initial: string; onSave: (name: string) => Promise<void> }) {
+  const ar = lang === "ar";
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  if (!open) return <button className="gx-rename" onClick={() => setOpen(true)}><Pencil size={12}/>{ar ? "سمِّه" : "Name it"}</button>;
+  const save = async () => { setBusy(true); setError(false); try { await onSave(value); setOpen(false); } catch { setError(true); } finally { setBusy(false); } };
+  return <form className="gx-rename-form" onSubmit={e => { e.preventDefault(); void save(); }}>
+    <input value={value} maxLength={40} autoFocus onChange={e => setValue(e.target.value)} placeholder={ar ? "اسم هذا الجرم" : "Name this body"} aria-label={ar ? "الاسم" : "Name"}/>
+    <button type="submit" disabled={busy}><Check size={14}/></button>
+    {error && <small className="gx-err">{ar ? "تعذّر الحفظ" : "Couldn't save"}</small>}
+  </form>;
+}
 
 // ---------------------------------------------------------------- data
 
@@ -231,15 +252,22 @@ export function useGalaxy(username: string | null | undefined, enabled = true, v
 
 export function GalaxyPage({ lang, level, signedIn }: { lang: Language; level: number; signedIn: boolean }) {
   const ar = lang === "ar";
-  const g = useGalaxy(null, signedIn && !!supabase);
+  const [version, setVersion] = useState(0);
+  const g = useGalaxy(null, signedIn && !!supabase, version);
   const bodies = g?.data?.bodies || [];
+  const rename = async (id: GalaxyBody["id"], name: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.rpc("name_galaxy_body", { p_body: id, p_name: name });
+    if (error) throw error;
+    setVersion(v => v + 1);
+  };
   const counts = galaxyCounts(bodies);
   const minutes = bodies.reduce((a, b) => a + b.minutes, 0);
   const next = nextKindUnlock(level);
   const newest = bodies.length ? bodies[bodies.length - 1].id : null;
   return <div className="game-page galaxy-page">
     <section className="gx-hero">
-      <GalaxyScene bodies={bodies} lang={lang} highlightId={newest} className="gx-big"/>
+      <GalaxyScene bodies={bodies} lang={lang} highlightId={newest} className="gx-big" onRename={signedIn ? rename : undefined}/>
       <div className="gx-hero-text">
         <p><Orbit size={14}/>{ar ? "مجرتك" : "Your galaxy"}</p>
         <h1>{bodies.length ? (ar ? `${bodies.length.toLocaleString("ar-EG")} جرماً سماوياً` : `${bodies.length.toLocaleString()} celestial bodies`) : (ar ? "مجرة تنتظر نجمها الأول" : "A galaxy waiting for its first star")}</h1>

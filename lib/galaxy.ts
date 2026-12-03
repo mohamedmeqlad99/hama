@@ -43,8 +43,8 @@ export function rng(seed: number) {
   };
 }
 
-export interface GalaxyBody { id: number | string; kind: GalaxyKind; seed: number; minutes: number; created_at: string }
-export interface PlacedBody extends GalaxyBody { x: number; y: number; size: number; hue: number; angle: number; spin: number }
+export interface GalaxyBody { id: number | string; kind: GalaxyKind; seed: number; minutes: number; created_at: string; name?: string | null; task?: string | null }
+export interface PlacedBody extends GalaxyBody { x: number; y: number; size: number; hue: number; angle: number; spin: number; day: string }
 
 export const ARMS = 3;
 /**
@@ -58,16 +58,18 @@ export function layoutGalaxy(bodies: GalaxyBody[], radius = 460): PlacedBody[] {
   const scale = radius / Math.sqrt(Math.max(n, 24) + 4);
   // Bodies shrink a little as the galaxy fills up, so arms never turn into a blob.
   const density = Math.max(0.5, Math.min(1.15, 9 / Math.sqrt(n + 20)));
+  // Bodies from the same day share an arm, so each day reads as one constellation.
+  const days = dayIndexes(bodies);
   return bodies.map((b, i) => {
     const r = rng(b.seed || i + 1);
-    const arm = i % ARMS;
+    const arm = days.index[i] % ARMS;
     const dist = scale * Math.sqrt(i + 4) * (0.92 + r() * 0.16);
     const twist = Math.log(1 + dist / 40) * 1.55;
     const spread = (r() - 0.5) * (0.5 + 18 / (dist + 30));
     const theta = (arm * 2 * Math.PI) / ARMS + twist + spread;
     const big = b.kind === "nebula" ? 2.4 : b.kind === "blackhole" ? 1.7 : b.kind === "ringed" ? 1.5 : 1;
     const size = (6 + Math.min(Math.max(b.minutes, 5), 120) / 120 * 8) * big * density;
-    return { ...b, x: Math.cos(theta) * dist, y: Math.sin(theta) * dist, size, hue: Math.floor(r() * 360), angle: r() * 360, spin: 0.6 + r() * 1.4 };
+    return { ...b, day: days.key[i], x: Math.cos(theta) * dist, y: Math.sin(theta) * dist, size, hue: Math.floor(r() * 360), angle: r() * 360, spin: 0.6 + r() * 1.4 };
   });
 }
 
@@ -75,4 +77,38 @@ export function galaxyCounts(bodies: { kind: string }[]) {
   const counts: Partial<Record<GalaxyKind, number>> = {};
   for (const b of bodies) counts[b.kind as GalaxyKind] = (counts[b.kind as GalaxyKind] || 0) + 1;
   return counts;
+}
+
+/** Calendar day (local time) of a timestamp, as YYYY-MM-DD. */
+export const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+function dayIndexes(bodies: { created_at: string }[]) {
+  const key = bodies.map(b => dayKey(b.created_at));
+  const order = new Map<string, number>();
+  const index = key.map(k => { if (!order.has(k)) order.set(k, order.size); return order.get(k)!; });
+  return { key, index };
+}
+
+const nextDay = (k: string) => { const [y, m, d] = k.split("-").map(Number); return dayKey(new Date(y, m - 1, d + 1, 12).toISOString()); };
+
+/**
+ * Constellations: consecutive bodies of the same day are linked. A day that is
+ * part of a streak (a neighbouring day also has sessions) is marked `streak`.
+ */
+export function constellationLinks(bodies: { created_at: string }[]) {
+  const keys = bodies.map(b => dayKey(b.created_at));
+  const daySet = new Set(keys);
+  const streakDay = (k: string) => daySet.has(nextDay(k)) || [...daySet].some(o => nextDay(o) === k);
+  const cache = new Map<string, boolean>();
+  const links: { a: number; b: number; streak: boolean }[] = [];
+  const last = new Map<string, number>();
+  keys.forEach((k, i) => {
+    const prev = last.get(k);
+    if (prev !== undefined) {
+      if (!cache.has(k)) cache.set(k, streakDay(k));
+      links.push({ a: prev, b: i, streak: cache.get(k)! });
+    }
+    last.set(k, i);
+  });
+  return links;
 }

@@ -601,6 +601,15 @@ grant select on gx_friends to authenticated;
 set role authenticated;
 select hama_test.as_user(:bob);
 select hama_test.ok(get_galaxy('mallory') is null or (select f from gx_friends), 'private galaxy hidden from non-friends');
+select hama_test.ok(hama_test.try($$select name_galaxy_body((select id from galaxy_bodies where user_id = '00000000-0000-0000-0000-00000000000c' limit 1), 'x')$$) <> 'ok'
+  or not exists (select 1 from galaxy_bodies where name = 'x'), 'cannot name another user''s body');
+select hama_test.as_user(:mallory);
+create temp table gb_id as select (get_galaxy()->'bodies'->0->>'id')::bigint id;
+select name_galaxy_body((select id from gb_id), '  Thesis  ');
+select hama_test.ok((select get_galaxy()->'bodies'->0->>'name') = 'Thesis', 'owner can name a body (trimmed)');
+select hama_test.ok(hama_test.try($$select name_galaxy_body((select id from gb_id), repeat('a', 41))$$) = '22023', 'body names are length-limited');
+select name_galaxy_body((select id from gb_id), '');
+select hama_test.ok((select get_galaxy()->'bodies'->0->>'name') is null, 'an empty name clears it');
 reset role;
 
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'
