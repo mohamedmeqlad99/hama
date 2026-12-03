@@ -13,7 +13,7 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "rechar
 import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
 import { GalaxyKind, GALAXY_KIND_KEY, isKindUnlocked, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
-import { KindIcon, KindPicker } from "@/components/galaxy";
+import { FormingBody, KindIcon, KindPicker } from "@/components/galaxy";
 
 export interface CompletionResult {
   xp: number; level: number; previous_level: number; total_xp: number; streak: number;
@@ -164,6 +164,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
     {statsOpen && !showSummary && <StatsOverlay lang={lang} today={today} level={level} totalXp={totalXp} onClose={() => setStatsOpen(false)}/>}
     {!showSummary && <main className="fw-center">
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
+      {isFocus && (state === "running" || state === "paused") && <FormingBody kind={galaxyKind} progress={progress} lang={lang} paused={state === "paused"}/>}
       <div className="fw-time" aria-live="off">{time}</div>
       {isFocus && task && state !== "idle" && <p className="fw-task"><Flame size={14}/>{task.title}</p>}
       {state === "idle" && isFocus && <Slogan size="sm" lang={lang} showTranslation={false} className="fw-slogan"/>}

@@ -83,6 +83,26 @@ export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; siz
   </svg>;
 }
 
+/** Focus Mode: the chosen body takes shape as the session progresses. */
+export function FormingBody({ kind, progress, lang, paused }: { kind: GalaxyKind; progress: number; lang: Language; paused?: boolean }) {
+  const uid = "fb" + useId().replace(/:/g, "");
+  const p = Math.min(1, Math.max(0, progress));
+  const s = kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
+  const C = 2 * Math.PI * 46;
+  const dust = useMemo(() => { const r = rng(kind.length * 977); return Array.from({ length: 18 }, (_, i) => ({ a: r() * 360, d: 2.5 + r() * 3.5, delay: -r() * 6, size: .6 + r() * 1.2, i })); }, [kind]);
+  return <div className={`fb ${paused ? "paused" : ""} ${p >= 1 ? "done" : ""}`} style={{ ["--fp" as string]: p }} aria-label={lang === "ar" ? `يتشكّل: ${kindInfo(kind).ar}` : `Forming: ${kindInfo(kind).en}`}>
+    <svg viewBox="-60 -60 120 120" aria-hidden="true">
+      <DefsCtx.Provider value={uid}><GalaxyDefs uid={uid}/>
+        <circle r={46} className="fb-track"/>
+        <circle r={46} className="fb-ring" strokeDasharray={C} strokeDashoffset={C * (1 - p)} transform="rotate(-90)"/>
+        <g className="fb-dust">{dust.map(d => <g key={d.i} transform={`rotate(${f1(d.a)})`}><circle className="fb-mote" r={d.size} style={{ animationDuration: `${d.d}s`, animationDelay: `${d.delay}s` }}/></g>)}</g>
+        <g className="fb-body" transform={`scale(${f1((0.3 + 0.7 * p) * 1.7 * 100) / 100})`} opacity={f1(0.35 + 0.65 * p)}><BodyGlyph kind={kind} s={s} hue={210} angle={kind === "comet" ? -30 : 10}/></g>
+      </DefsCtx.Provider>
+    </svg>
+    <span>{lang === "ar" ? "يتشكّل" : "Forming"} · <b>{kindInfo(kind)[lang]}</b> <i dir="ltr">{Math.floor(p * 100)}%</i></span>
+  </div>;
+}
+
 // ---------------------------------------------------------------- the galaxy scene
 
 const R = 520;
