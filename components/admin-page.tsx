@@ -222,7 +222,9 @@ function PaymentsTab({ lang }: { lang: Language }) {
 
   const decide = async (r: AdminPremiumRequest, approve: boolean) => {
     let days: number | null = null, note = "";
-    if (approve) {
+    if (approve && r.plan === "lifetime") {
+      if (!window.confirm(ar ? `منح ${r.username || r.email} اشتراكاً مميزاً دائماً؟` : `Give ${r.username || r.email} premium forever?`)) return;
+    } else if (approve) {
       const raw = window.prompt(ar ? `عدد أيام المميز لـ ${r.username || r.email}:` : `Premium days for ${r.username || r.email}:`, r.plan === "yearly" ? "366" : "31");
       if (raw === null) return;
       days = Math.round(Number(raw));
@@ -255,7 +257,7 @@ function PaymentsTab({ lang }: { lang: Language }) {
       <ul className="pay-requests">{(rows || []).map(r => <li key={r.id}>
         <div className="pr-who"><ProfileLink username={r.username}><b>{r.display_name || r.username || r.email}</b></ProfileLink>
           <small dir="ltr">{r.email}</small>{r.is_premium && <span className="chip premium"><Crown size={11}/>{r.premium_until ? date(r.premium_until, ar) : "∞"}</span>}</div>
-        <div className="pr-pay"><b>{Number(r.amount).toLocaleString(ar ? "ar-EG" : "en-US")} · {r.plan === "yearly" ? (ar ? "سنوي" : "Yearly") : (ar ? "شهري" : "Monthly")}</b>
+        <div className="pr-pay"><b>{Number(r.amount).toLocaleString(ar ? "ar-EG" : "en-US")} · {r.plan === "lifetime" ? (ar ? "للأبد" : "Forever") : r.plan === "yearly" ? (ar ? "سنوي" : "Yearly") : (ar ? "شهري" : "Monthly")}</b>
           <small>{METHOD[r.method]?.[lang] || r.method} · <bdi className="pr-ref">{r.reference}</bdi></small>{r.note && <small>“{r.note}”</small>}{r.admin_note && <small className="req-note">{r.admin_note}</small>}</div>
         <small className="pr-date">{date(r.created_at, ar, true)}</small>
         {r.status === "pending" && <div className="admin-actions">
@@ -270,6 +272,7 @@ function PaymentsTab({ lang }: { lang: Language }) {
       <div className="pay-config">
         <label>{ar ? "السعر الشهري" : "Monthly price"}<input inputMode="decimal" value={config.monthly_price || ""} onChange={e => set("monthly_price", e.target.value)} dir="ltr"/></label>
         <label>{ar ? "السعر السنوي" : "Yearly price"}<input inputMode="decimal" value={config.yearly_price || ""} onChange={e => set("yearly_price", e.target.value)} dir="ltr"/></label>
+        <label>{ar ? "سعر «للأبد» (0 = مخفي)" : "Forever price (0 = hidden)"}<input inputMode="decimal" value={config.lifetime_price || ""} placeholder="0" onChange={e => set("lifetime_price", e.target.value)} dir="ltr"/></label>
         <label>{ar ? "العملة" : "Currency"}<input value={config.currency} maxLength={8} onChange={e => set("currency", e.target.value.toUpperCase())} dir="ltr"/></label>
         <label>{ar ? "عنوان إنستاباي" : "InstaPay address"}<input value={config.instapay} maxLength={120} onChange={e => set("instapay", e.target.value)} dir="ltr" placeholder="name@instapay"/></label>
         <label>{ar ? "رقم المحفظة (فودافون كاش…)" : "Wallet number (Vodafone Cash…)"}<input value={config.wallet} maxLength={120} onChange={e => set("wallet", e.target.value)} dir="ltr" placeholder="010…"/></label>

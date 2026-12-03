@@ -1343,3 +1343,7 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .pr-ref { font-family: ui-monospace, monospace; color: var(--text); }
 .pr-date { white-space: nowrap; }
 @media (max-width: 760px) { .pay-requests li { grid-template-columns: 1fr; } .plan-pick { grid-template-columns: 1fr; } }
+.plan-pick.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plan-pick em { font-style: normal; font-size: 12px; color: var(--muted); }
+.plan-pick button.forever { background: linear-gradient(135deg, rgba(243, 195, 107, .16), transparent 65%), var(--surface); border-color: rgba(243, 195, 107, .5); }
+@media (max-width: 760px) { .plan-pick.n3 { grid-template-columns: 1fr; } }
