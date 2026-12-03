@@ -13,7 +13,8 @@ import {
   cancelFriendRequest, FullProfile, getMyProfile, getProfile, ProfileSettings, Relationship, removeAvatar, removeFriend, replaceAvatar,
   respondFriendRequest, sendFriendRequest, updateProfile,
 } from "@/lib/social-data";
-import { AchievementBadge, Avatar, displayName, LevelBadge, RarityTag, SignInRequired, TitleTag, useNav, WorldMini, XpBar } from "@/components/game-ui";
+import { GalaxyMini } from "@/components/galaxy";
+import { AchievementBadge, Avatar, displayName, LevelBadge, RarityTag, SignInRequired, TitleTag, useNav, XpBar } from "@/components/game-ui";
 import { getProfileExtras, ProfileExtras } from "@/lib/progression-data";
 
 type Tab = "overview" | "stats" | "achievements" | "activity" | "world" | "groups";
@@ -60,7 +61,7 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
     { key: "stats", label: ar ? "الإحصاءات" : "Statistics", show: Boolean(profile.stats) },
     { key: "achievements", label: ar ? "الإنجازات" : "Achievements", show: Boolean(profile.achievements) },
     { key: "activity", label: ar ? "النشاط" : "Activity", show: Boolean(profile.heatmap) },
-    { key: "world", label: ar ? "العالم" : "World", show: !profile.private },
+    { key: "world", label: ar ? "المجرة" : "Galaxy", show: !profile.private },
     { key: "groups", label: ar ? "المجموعات" : "Groups", show: Boolean(profile.groups) },
   ];
   const activeTab = tabs.find(t => t.key === tab && t.show) ? tab : "overview";
@@ -108,14 +109,14 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
         {profile.achievements.length ? <div className="achievement-row">{profile.achievements.slice(0, 4).map(a => <AchievementBadge key={a.code} code={a.code} lang={lang} unlockedAt={a.unlocked_at}/>)}</div> : <p className="muted">{ar ? "لا إنجازات بعد" : "No achievements yet"}</p>}
       </section>}
       {profile.heatmap && <section className="glass-panel span-2"><h3 className="panel-h"><Clock3 size={16}/>{ar ? "النشاط" : "Activity"}</h3><Heatmap lang={lang} entries={profile.heatmap} timezone={profile.timezone}/></section>}
-      {!profile.private && <section className="glass-panel profile-world-panel"><WorldMini lang={lang} level={lp.level} stage={profile.world.stage}/></section>}
+      {!profile.private && <section className="glass-panel profile-world-panel"><GalaxyMini lang={lang} username={profile.username}/></section>}
     </div>}
     {activeTab === "stats" && profile.stats && <div className="profile-grid"><StatPanel lang={lang} profile={profile} detailed/>{profile.heatmap && <section className="glass-panel span-2"><h3 className="panel-h">{ar ? "آخر 14 يوماً" : "Last 14 days"}</h3><RecentChart lang={lang} entries={profile.heatmap} timezone={profile.timezone}/></section>}</div>}
     {activeTab === "achievements" && profile.achievements && <section className="glass-panel"><div className="achievement-grid">
       {ACHIEVEMENTS.map(a => { const got = profile.achievements!.find(x => x.code === a.code); return <AchievementBadge key={a.code} code={a.code} lang={lang} locked={!got} unlockedAt={got?.unlocked_at}/>; })}
     </div></section>}
     {activeTab === "activity" && profile.heatmap && <section className="glass-panel"><Heatmap lang={lang} entries={profile.heatmap} timezone={profile.timezone}/></section>}
-    {activeTab === "world" && <section className="glass-panel profile-world-panel tall"><WorldMini lang={lang} level={lp.level} stage={profile.world.stage}/><p className="muted">{ar ? `${profile.world.minutes} دقيقة تركيز محتسبة في الرحلة` : `${profile.world.minutes} journey minutes`}</p></section>}
+    {activeTab === "world" && <section className="glass-panel profile-world-panel tall"><GalaxyMini lang={lang} username={profile.username}/></section>}
     {activeTab === "groups" && profile.groups && <section className="glass-panel">{profile.groups.length ? <ul className="group-chips">{profile.groups.map(g => <li key={g.id}><button onClick={() => go({ view: "groups" })}><Users size={14}/>{g.name}</button></li>)}</ul> : <p className="muted">{ar ? "لم ينضم إلى مجموعات بعد" : "Not in any groups yet"}</p>}</section>}
 
     {editing && self && <EditProfile lang={lang} profile={profile} userId={userId} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setVersion(v => v + 1); }}/>}

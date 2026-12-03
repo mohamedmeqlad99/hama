@@ -12,6 +12,8 @@ import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-u
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
+import { GalaxyKind, GALAXY_KIND_KEY, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
+import { KindIcon, KindPicker } from "@/components/galaxy";
 
 export interface CompletionResult {
   xp: number; level: number; previous_level: number; total_xp: number; streak: number;
@@ -27,10 +29,9 @@ const ENV_NAMES: Record<EnvironmentId, { ar: string; en: string }> = {
   night: { ar: "وادي الليل", en: "Night Valley" }, aurora: { ar: "الشفق", en: "Aurora" },
   dusk: { ar: "الغسق", en: "Ember Dusk" }, nebula: { ar: "السديم", en: "Nebula" },
 };
-const STAGE_NAMES = { ar: ["المخيم الأول", "مدرسة صغيرة", "القرية", "المكتبة", "المدينة"], en: ["First Camp", "Small School", "Village", "Library", "City"] };
 const MOTTOS = {
-  ar: ["خطوة صغيرة، ثم أخرى.", "النجمة ترتفع بصبرك.", "هنا والآن فقط.", "همّتك تصنع عالمك."],
-  en: ["One small step, then another.", "Your patience lifts the star.", "Only here, only now.", "Your resolve builds your world."],
+  ar: ["خطوة صغيرة، ثم أخرى.", "النجمة ترتفع بصبرك.", "هنا والآن فقط.", "همّتك تبني مجرتك."],
+  en: ["One small step, then another.", "Your patience lifts the star.", "Only here, only now.", "Your resolve builds your galaxy."],
 };
 const SOUND_LABELS: Record<AmbientKind, { ar: string; en: string }> = {
   off: { ar: "صامت", en: "Silent" }, rain: { ar: "مطر", en: "Rain" }, wind: { ar: "رياح", en: "Wind" }, fire: { ar: "نار المخيم", en: "Campfire" },
@@ -65,6 +66,8 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
   const [sound, setSound] = useState<AmbientKind>(() => readPref<AmbientKind>("hama.focus.sound", "off"));
   const [volume, setVolume] = useState(() => readPref("hama.focus.volume", 0.6));
   const [soundOpen, setSoundOpen] = useState(false);
+  const [galaxyKind, setGalaxyKind] = useState<GalaxyKind>(() => readGalaxyKind(level));
+  const pickKind = (k: GalaxyKind) => { setGalaxyKind(k); try { localStorage.setItem(GALAXY_KIND_KEY, k); } catch {} };
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const player = useRef<AmbientPlayer | null>(null);
@@ -170,6 +173,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
           </select>
         </label>
         <DurationPicker lang={lang} minutes={durations.focus} onChange={onSetFocusMinutes}/>
+        <KindPicker lang={lang} level={level} value={galaxyKind} onChange={pickKind}/>
         <p className="fw-reward-hint"><Sparkles size={13}/>{xpForSession(durations.focus * 60) > 0 ? (ar ? `+${xpForSession(durations.focus * 60)} XP عند الإكمال` : `+${xpForSession(durations.focus * 60)} XP on completion`) : (ar ? "الجلسات من 5 دقائق فأكثر تمنح XP" : "Sessions of 5+ minutes earn XP")}</p>
       </div>}
       {state !== "idle" && state !== "completed" && <p className="fw-motto">{state === "paused" ? (ar ? "النجمة تنتظرك." : "The star is waiting for you.") : motto}</p>}
@@ -226,7 +230,8 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
     focus: { ar: "التركيز", en: "Focus" }, streak: { ar: "السلسلة", en: "Streak" }, group: { ar: "جماعي", en: "Group" }, task: { ar: "مهمة", en: "Task" },
     quest: { ar: "مهام", en: "Quests" }, quest_clear: { ar: "إنجاز اليوم", en: "Daily clear" }, achievement: { ar: "إنجازات", en: "Achievements" },
   };
-  const stageUp = r ? r.stage > r.previous_stage : false;
+  const [bodyKind] = useState(() => readGalaxyKind(r?.previous_level ?? 1));
+  const newKinds = r ? kindsUnlockedBetween(r.previous_level, r.level) : [];
   const today = r?.today_seconds ?? 0;
   const lp = r ? levelProgress(r.total_xp) : null;
 
@@ -240,6 +245,7 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
     {completion.failed && <p className="ss-note error">{ar ? "تعذّر حفظ هذه الجلسة في حسابك، لذلك لم تُحتسب." : "This session couldn't be saved to your account, so it didn't count."}</p>}
     {completion.local && <p className="ss-note">{ar ? "وضع محلي: الجلسة محفوظة في هذا المتصفح فقط." : "Local mode: saved in this browser only."}</p>}
 
+    {r && !completion.local && <div className="ss-galaxy"><KindIcon kind={bodyKind} size={56}/><div><small>{ar ? "أُضيف إلى مجرتك" : "Added to your galaxy"}</small><b>{kindInfo(bodyKind)[lang]}</b></div></div>}
     {r && <>
       <div className="ss-xp" dir="ltr"><Sparkles size={18}/><b>+{xp}</b><span>XP</span></div>
       {breakdown.length > 1 && <div className="ss-breakdown">{breakdown.map(b => <span key={b.kind}>{BREAKDOWN_LABEL[b.kind][lang]} <b dir="ltr">+{b.xp}</b></span>)}</div>}
@@ -251,14 +257,14 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
         {task && <div><small>{ar ? "المهمة" : "Task"}</small><b>{task.title}</b><span className="ss-task-meta">{ar ? `${r.task_sessions} جلسة على هذه المهمة` : `${r.task_sessions} session${r.task_sessions === 1 ? "" : "s"} on this task`}</span>
           {!task.done && <button className="ss-task-done" onClick={() => onCompleteTask(task)}><Check size={14}/>{ar ? "تمت المهمة" : "Mark done"}</button>}</div>}
       </div>
-      {(r.achievements.length > 0 || newEnvs.length > 0 || stageUp || questsDone.length > 0 || unlocks.length > 0) && <div className="ss-rewards">
+      {(r.achievements.length > 0 || newEnvs.length > 0 || newKinds.length > 0 || questsDone.length > 0 || unlocks.length > 0) && <div className="ss-rewards">
         <h3>{ar ? "مكافآت جديدة" : "New rewards"}</h3>
         <div>
           {r.achievements.map(code => <AchievementBadge key={code} code={code} lang={lang}/>)}
           {questsDone.map(e => { const d = describeEvent(e, lang); return <div key={e.id} className="ss-unlock"><d.icon size={18}/><div><strong>{d.title}</strong><small>{d.sub} · <span dir="ltr">+{e.xp} XP</span></small></div></div>; })}
           {unlocks.map(e => <div key={e.id} className={`ss-unlock r-${String(e.data.rarity || "common")}`}><Sparkles size={18}/><div><strong>{rewardName(e.key, lang)}</strong><small>{ar ? "مكافأة جديدة في مجموعتك" : "New in your collection"}</small></div></div>)}
           {newEnvs.map(id => <div key={id} className="ss-unlock"><span className={`fw-env-dot env-${id} on`}/><div><strong>{ENV_NAMES[id][lang]}</strong><small>{ar ? "بيئة تركيز جديدة" : "New focus environment"}</small></div></div>)}
-          {stageUp && <div className="ss-unlock"><Home size={18}/><div><strong>{STAGE_NAMES[lang][r.stage - 1]}</strong><small>{ar ? "عالمك يكبر" : "Your world grew"}</small></div></div>}
+          {newKinds.map(k => <div key={k} className="ss-unlock"><KindIcon kind={k} size={28}/><div><strong>{kindInfo(k)[lang]}</strong><small>{ar ? "جرم جديد لمجرتك" : "New galaxy body unlocked"}</small></div></div>)}
         </div>
       </div>}
     </>}
