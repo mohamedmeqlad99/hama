@@ -13,7 +13,7 @@ describe("galaxy", () => {
     expect(nextKindUnlock(99)).toBeNull();
     expect(isKindUnlocked("supernova", 99)).toBe(false);
     expect(isKindUnlocked("supernova", 1, true)).toBe(true);
-    expect(unlockedKinds(1, true)).toEqual(["star", "supernova", "quasar", "wormhole"]);
+    expect(unlockedKinds(1, true)).toEqual(["star", "supernova", "quasar", "wormhole", "dyson", "spiral", "eye"]);
     const levels = GALAXY_KINDS.filter(k => !k.premium && !k.earned).map(k => k.level);
     expect([...levels].sort((a, b) => a - b)).toEqual(levels);
   });
@@ -45,7 +45,8 @@ import { earnedForSession, isKindUnlocked as unlocked2 } from "./galaxy";
 describe("earned bodies", () => {
   it("are never pickable", () => { expect(unlocked2("magnetar", 99, true)).toBe(false); });
   it("match the server rules", () => {
-    expect(earnedForSession(3600, 3600, 1)).toEqual(["crystal"]);
+    expect(earnedForSession(7200, 7200, 1)).toEqual(["crystal"]);
+    expect(earnedForSession(3600, 3600, 1)).toEqual([]);
     expect(earnedForSession(1500, 11000, 3)).toEqual(["aurora"]);
     expect(earnedForSession(1500, 13000, 3)).toEqual([]);
     expect(earnedForSession(1500, 1500, 14)).toEqual(["magnetar"]);

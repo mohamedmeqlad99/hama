@@ -2,7 +2,7 @@
 // by level (mirrors public.galaxy_kind_level). Layout is deterministic from the
 // body's seed and its index, so the galaxy looks the same on every device.
 
-export type GalaxyKind = "star" | "planet" | "moon" | "comet" | "ringed" | "nebula" | "binary" | "pulsar" | "blackhole" | "supernova" | "quasar" | "wormhole" | "crystal" | "aurora" | "magnetar";
+export type GalaxyKind = "star" | "planet" | "moon" | "comet" | "ringed" | "nebula" | "binary" | "pulsar" | "blackhole" | "supernova" | "quasar" | "wormhole" | "dyson" | "spiral" | "eye" | "crystal" | "aurora" | "magnetar";
 
 export const GALAXY_KINDS: { id: GalaxyKind; level: number; premium?: boolean; earned?: { ar: string; en: string }; ar: string; en: string; descAr: string; descEn: string }[] = [
   { id: "star", level: 1, ar: "نجم", en: "Star", descAr: "شمس صغيرة تضيء مجرتك", descEn: "A small sun to light your galaxy" },
@@ -18,9 +18,12 @@ export const GALAXY_KINDS: { id: GalaxyKind; level: number; premium?: boolean; e
   { id: "supernova", level: 1, premium: true, ar: "مستعر أعظم", en: "Supernova", descAr: "انفجار نجمي يضيء المجرة", descEn: "A stellar explosion that lights the galaxy" },
   { id: "quasar", level: 1, premium: true, ar: "كوازار", en: "Quasar", descAr: "نواة لامعة تطلق نفاثات من الضوء", descEn: "A blazing core firing jets of light" },
   { id: "wormhole", level: 1, premium: true, ar: "ثقب دودي", en: "Wormhole", descAr: "نفق عبر الزمكان", descEn: "A tunnel through spacetime" },
+  { id: "dyson", level: 1, premium: true, ar: "كرة دايسون", en: "Dyson Sphere", descAr: "نجم تحيط به قشرة هندسية متوهجة", descEn: "A star wrapped in a glowing megastructure" },
+  { id: "spiral", level: 1, premium: true, ar: "مجرة حلزونية", en: "Spiral Galaxy", descAr: "مجرة كاملة داخل مجرتك", descEn: "A whole galaxy inside your galaxy" },
+  { id: "eye", level: 1, premium: true, ar: "العين الكونية", en: "Cosmic Eye", descAr: "سديم حلزوني يحدّق في الكون", descEn: "The Helix Nebula, staring across the cosmos" },
   // Earned (never picked): awarded by the server, one per achievement. Mirrors public.galaxy_kind_earned.
-  { id: "crystal", level: 1, earned: { ar: "أكمل جلسة تركيز لمدة ساعة كاملة", en: "Finish one focus session of a full hour" },
-    ar: "عالم كريستالي", en: "Crystal World", descAr: "كوكب من البلّور يُصنع من ساعة تركيز متواصلة", descEn: "A planet of pure crystal, forged by an unbroken hour" },
+  { id: "crystal", level: 1, earned: { ar: "أكمل جلسة تركيز واحدة مدتها ساعتان", en: "Finish a single 2-hour focus session" },
+    ar: "عالم كريستالي", en: "Crystal World", descAr: "كوكب من البلّور يُصنع من ساعتين من التركيز المتواصل", descEn: "A planet of pure crystal, forged by two unbroken hours" },
   { id: "aurora", level: 1, earned: { ar: "ركّز 3 ساعات في يوم واحد", en: "Focus 3 hours in a single day" },
     ar: "عملاق الشفق", en: "Aurora Giant", descAr: "عملاق يلفّه شفق قطبي متوهج", descEn: "A giant wrapped in glowing auroras" },
   { id: "magnetar", level: 1, earned: { ar: "ركّز 7 أيام متتالية — واحد عن كل 7 أيام", en: "Focus 7 days in a row — one for every 7-day run" },
@@ -80,7 +83,7 @@ export function layoutGalaxy(bodies: GalaxyBody[], radius = 460): PlacedBody[] {
     const twist = Math.log(1 + dist / 40) * 1.55;
     const spread = (r() - 0.5) * (0.5 + 18 / (dist + 30));
     const theta = (arm * 2 * Math.PI) / ARMS + twist + spread;
-    const big = b.kind === "magnetar" ? 2.2 : b.kind === "aurora" ? 1.7 : b.kind === "crystal" ? 1.3 : b.kind === "nebula" ? 2.4 : b.kind === "supernova" || b.kind === "quasar" ? 1.6 : b.kind === "wormhole" ? 1.4 : b.kind === "blackhole" ? 1.7 : b.kind === "ringed" ? 1.5 : 1;
+    const big = b.kind === "spiral" ? 1.9 : b.kind === "eye" ? 1.6 : b.kind === "dyson" ? 1.4 : b.kind === "magnetar" ? 2.2 : b.kind === "aurora" ? 1.7 : b.kind === "crystal" ? 1.3 : b.kind === "nebula" ? 2.4 : b.kind === "supernova" || b.kind === "quasar" ? 1.6 : b.kind === "wormhole" ? 1.4 : b.kind === "blackhole" ? 1.7 : b.kind === "ringed" ? 1.5 : 1;
     const size = (6 + Math.min(Math.max(b.minutes, 5), 120) / 120 * 8) * big * density;
     return { ...b, day: days.key[i], x: Math.cos(theta) * dist, y: Math.sin(theta) * dist, size, hue: Math.floor(r() * 360), angle: r() * 360, spin: 0.6 + r() * 1.4 };
   });
@@ -129,7 +132,7 @@ export function constellationLinks(bodies: { created_at: string }[]) {
 /** Earned bodies a just-completed session awards (mirrors galaxy_on_session_complete). */
 export function earnedForSession(durationSeconds: number, todaySeconds: number, streak: number): GalaxyKind[] {
   const out: GalaxyKind[] = [];
-  if (durationSeconds >= 3600) out.push("crystal");
+  if (durationSeconds >= 7200) out.push("crystal");
   if (todaySeconds >= 10800 && todaySeconds - durationSeconds < 10800) out.push("aurora");
   if (streak > 0 && streak % 7 === 0) out.push("magnetar");
   return out;

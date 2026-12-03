@@ -69,7 +69,7 @@ export function UpgradePage({ lang, userId, premium, premiumUntil }: { lang: Lan
     {premium && <p className="upgrade-status">{premiumUntil ? (ar ? `اشتراكك فعّال حتى ${new Date(premiumUntil).toLocaleDateString("ar", { day: "numeric", month: "long", year: "numeric" })}. يمكنك التجديد مبكراً وتُضاف المدة إلى المتبقي.` : `Active until ${new Date(premiumUntil).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" })}. Renew early and the time is added on top.`) : (ar ? "اشتراكك المميز دائم." : "Your premium has no end date.")}</p>}
 
     <section className="upgrade-perks">
-      {[{ i: Orbit, t: ar ? "أجرام مميزة" : "Premium galaxy bodies", d: ar ? "مستعر أعظم، كوازار، ثقب دودي" : "Supernova, quasar and wormhole" },
+      {[{ i: Orbit, t: ar ? "أجرام مميزة" : "Premium galaxy bodies", d: ar ? "6 أجرام حصرية: مستعر أعظم، كوازار، ثقب دودي، كرة دايسون، مجرة حلزونية، العين الكونية" : "6 exclusive bodies: supernova, quasar, wormhole, Dyson sphere, spiral galaxy, cosmic eye" },
         { i: BarChart3, t: ar ? "التحليلات" : "Insights", d: ar ? "تقارير، أفضل ساعاتك، وقتك على كل مهمة، CSV" : "Reports, best hours, time per task, CSV" },
         { i: ImageIcon, t: ar ? "تصاميم مشاركة" : "Share designs", d: ar ? "بسيط وقصة 9:16" : "Minimal and Story 9:16" },
         { i: Crown, t: ar ? "شارة مميزة" : "Premium badge", d: ar ? "بجانب اسمك في كل مكان" : "Next to your name everywhere" },

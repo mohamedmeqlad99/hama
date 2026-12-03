@@ -43,7 +43,7 @@ const SLIDES: Slide[] = [
   { key: "premium", icon: Crown,
     title: { ar: "هَمّة المميزة", en: "Hama Premium" },
     text: { ar: "أجرام حصرية، تحليلات عميقة لأفضل ساعاتك، تصاميم مشاركة إضافية، وبلا إعلانات.", en: "Exclusive galaxy bodies, deep insights into your best hours, extra share designs, and no ads." },
-    visual: () => <div className="ws-kinds premium">{(["supernova", "quasar", "wormhole"] as const).map((k, i) => <span key={k} style={{ ["--i" as string]: i }}><KindIcon kind={k} size={96}/></span>)}</div> },
+    visual: () => <div className="ws-kinds premium">{(["supernova", "quasar", "wormhole", "dyson", "spiral", "eye"] as const).map((k, i) => <span key={k} style={{ ["--i" as string]: i }}><KindIcon kind={k} size={80}/></span>)}</div> },
 ];
 
 const INTERVAL = 4000;

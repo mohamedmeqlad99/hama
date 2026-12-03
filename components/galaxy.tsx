@@ -82,6 +82,26 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
       <g className="gx-orbit" style={{ ["--d" as string]: `${8 + spin * 4}s` }}>{[2, 1.6, 1.25, .95, .7].map((k, i) => <ellipse key={i} rx={s * k} ry={s * k * .62} cx={s * (2 - k) * .18} fill="none"
         stroke={`hsl(${(hue + i * 25) % 360} 90% ${70 - i * 6}%)`} strokeOpacity={.75 - i * .08} strokeWidth={s * (.16 - i * .02)} strokeDasharray={i % 2 ? `${s * .6} ${s * .3}` : undefined}/>)}</g>
       <ellipse rx={s * .5} ry={s * .32} cx={s * .3} fill="#05030f"/></g>;
+    case "dyson": { const ring = (rot: number) => <ellipse key={rot} rx={s * 1.25} ry={s * .42} transform={`rotate(${rot})`} fill="none" stroke="#fcd34d" strokeOpacity=".75" strokeWidth={s * .07} strokeDasharray={`${s * .32} ${s * .14}`}/>;
+      return <g>
+        <circle r={s * 2.4} fill={`url(#${uid}-glow3)`} opacity=".85" className="gx-breathe" style={{ ["--d" as string]: "4s" }}/>
+        <circle r={s * .55} fill="#fff7d6"/>
+        <g className="gx-orbit" style={{ ["--d" as string]: "18s" }}>{[0, 45, 90, 135].map(ring)}</g>
+        <circle r={s * 1.28} fill="none" stroke="#fde68a" strokeOpacity=".55" strokeWidth={s * .06}/></g>; }
+    case "spiral": return <g transform={`rotate(${angle})`}>
+      <circle r={s * 1.9} fill={`url(#${uid}-n${b})`} opacity=".75"/>
+      <g className="gx-orbit" style={{ ["--d" as string]: "22s" }} fill="none" strokeLinecap="round">
+        {[0, 180].map(rot => <path key={rot} transform={`rotate(${rot})`} d={`M0 0 C ${s * .6} ${-s * .2} ${s * 1} ${s * .5} ${s * .5} ${s * 1.1} S ${-s * .9} ${s * 1.6} ${-s * 1.6} ${s * .6}`}
+          stroke={`hsl(${hue} 90% 80%)`} strokeOpacity=".8" strokeWidth={s * .2}/>)}
+        {[90, 270].map(rot => <path key={rot} transform={`rotate(${rot})`} d={`M0 0 C ${s * .5} ${-s * .15} ${s * .8} ${s * .4} ${s * .4} ${s * .85}`}
+          stroke="#e9d5ff" strokeOpacity=".5" strokeWidth={s * .1}/>)}</g>
+      <circle r={s * .7} fill={`url(#${uid}-glow3)`}/><circle r={s * .22} fill="#fff"/></g>;
+    case "eye": return <g transform={`rotate(${(angle % 40) - 20})`}>
+      <ellipse rx={s * 2.2} ry={s * 1.6} fill={`url(#${uid}-n${(b + 7) % HUE_BUCKETS})`} opacity=".7" className="gx-breathe" style={{ ["--d" as string]: "7s" }}/>
+      <ellipse rx={s * 1.45} ry={s * 1.05} fill="none" stroke="#fb7185" strokeOpacity=".75" strokeWidth={s * .34}/>
+      <ellipse rx={s * 1.1} ry={s * .8} fill="none" stroke="#38bdf8" strokeOpacity=".7" strokeWidth={s * .22}/>
+      <ellipse rx={s * .8} ry={s * .58} fill="#0c1a3a" opacity=".85"/>
+      <circle r={s * .5} fill={`url(#${uid}-glow0)`}/><circle r={s * .16} fill="#fff"/></g>;
     case "crystal": { const pts = (k: number) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i - Math.PI / 2; return `${(Math.cos(a) * s * k).toFixed(2)},${(Math.sin(a) * s * k).toFixed(2)}`; }).join(" ");
       return <g transform={`rotate(${angle % 60})`}>
         <circle r={s * 2.2} fill={`url(#${uid}-glow1)`} opacity=".7"/>
@@ -116,7 +136,7 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
 /** Little standalone icon of a kind (picker, legend, summary). */
 export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; size?: number; hue?: number }) {
   const uid = useId().replace(/:/g, "");
-  const s = kind === "magnetar" ? 5 : kind === "aurora" ? 8 : kind === "crystal" ? 9 : kind === "supernova" ? 5.5 : kind === "quasar" ? 4.2 : kind === "wormhole" ? 7.5 : kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
+  const s = kind === "dyson" ? 8 : kind === "spiral" ? 8.5 : kind === "eye" ? 7 : kind === "magnetar" ? 5 : kind === "aurora" ? 8 : kind === "crystal" ? 9 : kind === "supernova" ? 5.5 : kind === "quasar" ? 4.2 : kind === "wormhole" ? 7.5 : kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
   return <svg width={size} height={size} viewBox="-20 -20 40 40" aria-hidden="true" className="gx-icon">
     <DefsCtx.Provider value={uid}><GalaxyDefs uid={uid}/><g transform={kind === "comet" ? "translate(-11 6)" : undefined}><BodyGlyph kind={kind} s={s} hue={hue} angle={kind === "comet" ? -25 : 10}/></g></DefsCtx.Provider>
   </svg>;
@@ -126,7 +146,7 @@ export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; siz
 export function FormingBody({ kind, progress, lang, paused }: { kind: GalaxyKind; progress: number; lang: Language; paused?: boolean }) {
   const uid = "fb" + useId().replace(/:/g, "");
   const p = Math.min(1, Math.max(0, progress));
-  const s = kind === "magnetar" ? 7 : kind === "aurora" ? 11 : kind === "crystal" ? 13 : kind === "supernova" ? 8 : kind === "quasar" ? 6 : kind === "wormhole" ? 11 : kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
+  const s = kind === "dyson" ? 12 : kind === "spiral" ? 12 : kind === "eye" ? 10 : kind === "magnetar" ? 7 : kind === "aurora" ? 11 : kind === "crystal" ? 13 : kind === "supernova" ? 8 : kind === "quasar" ? 6 : kind === "wormhole" ? 11 : kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
   const C = 2 * Math.PI * 46;
   const dust = useMemo(() => { const r = rng(kind.length * 977); return Array.from({ length: 18 }, (_, i) => ({ a: r() * 360, d: 2.5 + r() * 3.5, delay: -r() * 6, size: .6 + r() * 1.2, i })); }, [kind]);
   return <div className={`fb ${paused ? "paused" : ""} ${p >= 1 ? "done" : ""}`} style={{ ["--fp" as string]: p }} aria-label={lang === "ar" ? `يتشكّل: ${kindInfo(kind).ar}` : `Forming: ${kindInfo(kind).en}`}>
