@@ -17,7 +17,6 @@ export interface ProfileStats {
 }
 export interface FullProfile extends ProfileCard {
   bio: string; joined_at: string; total_xp: number; relationship: Relationship; private: boolean; friend_count: number;
-  world: { stage: number; minutes: number };
   settings?: ProfileSettings; stats?: ProfileStats;
   achievements?: { code: string; unlocked_at: string }[];
   heatmap?: { day: string; seconds: number }[]; timezone?: string;

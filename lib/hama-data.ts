@@ -2,7 +2,7 @@
 // user with the publishable key; RLS and the RPCs in supabase/migrations are
 // what actually enforce access.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { levelForXp, SessionRecord, stageForMinutes, Stats } from "./progress";
+import { levelForXp, SessionRecord, Stats } from "./progress";
 
 export interface Task { id: string; title: string; priority: "low" | "medium" | "high"; done: boolean; completedAt: string | null }
 export interface GroupSummary { id: string; name: string; description: string; category: string; is_public: boolean; member_count: number; focusing_count: number; is_member: boolean; is_owner: boolean; invite_code: string | null }
@@ -13,20 +13,18 @@ export interface RoomMessage { id: string; user_id: string; body: string; create
 const HISTORY_LIMIT = 500;
 
 export async function fetchStats(client: SupabaseClient, userId: string): Promise<Stats> {
-  const [progress, world, history, count] = await Promise.all([
+  const [progress, history, count] = await Promise.all([
     client.from("user_progress").select("total_xp,level").eq("user_id", userId).maybeSingle(),
-    client.from("world_progress").select("focus_minutes,stage").eq("user_id", userId).maybeSingle(),
     client.from("focus_sessions").select("started_at,duration_seconds").eq("user_id", userId).eq("status", "completed")
       .order("started_at", { ascending: false }).limit(HISTORY_LIMIT),
     client.from("focus_sessions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "completed"),
   ]);
-  const error = progress.error || world.error || history.error || count.error;
+  const error = progress.error || history.error || count.error;
   if (error) throw error;
   const sessions: SessionRecord[] = (history.data || []).map(row => ({ startedAt: row.started_at, seconds: row.duration_seconds }));
   const totalXp = Number(progress.data?.total_xp || 0);
-  const journeyMinutes = world.data?.focus_minutes || 0;
   return {
-    totalXp, level: progress.data?.level || levelForXp(totalXp), journeyMinutes, stage: world.data?.stage || stageForMinutes(journeyMinutes),
+    totalXp, level: progress.data?.level || levelForXp(totalXp),
     sessionCount: count.count ?? sessions.length, focusSeconds: sessions.reduce((sum, s) => sum + s.seconds, 0), sessions,
   };
 }

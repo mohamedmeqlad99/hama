@@ -54,7 +54,7 @@ export function Dashboard({ lang, me, progress, stats, statsLoading, timer, time
 
   return <div className="hub">
     {/* 1. Identity: level & XP */}
-    <section className={`hub-hero stage-${stats.stage}`}>
+    <section className="hub-hero">
       <div className="hub-hero-bg" aria-hidden="true"><i/><i/><i/></div>
       <ProfileLink username={me?.username} className="hub-avatar" label={ar ? "ملفي الشخصي" : "My profile"}>
         <Avatar path={me?.avatar_path} glyph={me?.avatar} name={me?.username} userId={me?.id} size={84}/>

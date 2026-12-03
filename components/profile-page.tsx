@@ -68,7 +68,7 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
   const joined = new Date(profile.joined_at).toLocaleDateString(ar ? "ar" : "en", { year: "numeric", month: "long" });
 
   return <div className="game-page profile-v2">
-    <section className={`hero-card profile-hero-v2 stage-${profile.world.stage} ${ex?.background || ""}`}>
+    <section className={`hero-card profile-hero-v2 ${ex?.background || ""}`}>
       <div className="phv-glow" aria-hidden="true"/>
       <div className="phv-avatar">
         <Avatar path={profile.avatar_path} glyph={profile.avatar} name={profile.username} userId={profile.id} size={116} frame={profile.frame} effect={profile.effect}/>

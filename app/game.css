@@ -219,7 +219,6 @@ button:disabled { cursor: default; opacity: .55; }
 .qv-track { height: 6px; border-radius: 6px; background: rgba(255,255,255,.07); overflow: hidden; }
 .qv-track i { display: block; height: 100%; border-radius: inherit; background: var(--xp); transition: width .8s var(--ease); }
 .hub-world { padding: 0; overflow: hidden; cursor: pointer; }
-.hub-world .world-mini { border: 0; border-radius: 0; height: 100%; min-height: 240px; }
 .buddy-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .focus-buddy { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; text-align: center; }
 .focus-buddy .avatar-orb { box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(243, 195, 107, .45); }
@@ -446,8 +445,6 @@ button:disabled { cursor: default; opacity: .55; }
 .heatmap-legend span { margin-inline: 4px; }
 .recent-chart { height: 200px; direction: ltr; }
 .profile-world-panel { padding: 0; overflow: hidden; }
-.profile-world-panel .world-mini { border: 0; border-radius: 0; min-height: 260px; }
-.profile-world-panel.tall .world-mini { min-height: 380px; }
 .profile-world-panel .muted { padding: 12px 18px; margin: 0; }
 .group-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .group-chips button { height: 38px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-strong); color: var(--text); display: inline-flex; align-items: center; gap: 8px; }
@@ -565,8 +562,7 @@ button:disabled { cursor: default; opacity: .55; }
 .room-seat.self .avatar-orb { margin: auto; box-shadow: 0 0 0 3px var(--accent); }
 .chat-author { display: block; font-size: 10px; color: var(--accent); margin-bottom: 3px; font-weight: 600; }
 .milestone.unlocked { border-color: rgba(243, 195, 107, .45); color: var(--gold); box-shadow: inset 0 0 30px -12px rgba(243, 195, 107, .4); }
-.big-world { border-radius: 24px; border-color: var(--border-strong); }
-.journey-page, .content-page { margin-inline: auto; }
+.content-page { margin-inline: auto; }
 
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 1100px) {
@@ -1234,3 +1230,15 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .gx-rename-form input { height: 30px; min-width: 0; width: 170px; padding: 0 10px; border-radius: 8px; color: #eef1fb; background: rgba(255, 255, 255, .08); border: 1px solid rgba(196, 181, 253, .35); }
 .gx-rename-form button { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #0b0e1c; background: #c4b5fd; }
 .gx-err { color: #fda4af !important; }
+@media (max-width: 640px) {
+  .gx-big { height: auto; min-height: 0; aspect-ratio: 1.45; }
+  .gx-hero { display: flex; flex-direction: column; }
+  .gx-hero-text { position: static; max-width: none; padding: 14px 16px 16px; text-shadow: none; background: #060818; }
+  .gx-hero-text h1 { font-size: 21px; }
+  .gx-legend { grid-template-columns: 1fr; }
+  .gx-card { inset-inline: 10px; bottom: 10px; max-width: none; }
+  .gx-zoom { inset-inline-end: 10px; bottom: auto; top: 10px; grid-auto-flow: column; }
+  .gx-zoom button { width: 32px; height: 32px; }
+  .share-dialog { padding: 16px; }
+  .share-actions button { flex: 1; justify-content: center; }
+}
