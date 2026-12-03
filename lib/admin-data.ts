@@ -1,7 +1,7 @@
 // Admin RPCs (all refuse non-admins on the server) + anonymous visit tracking.
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export interface AccountStatus { admin: boolean; suspended: boolean; reason: string | null }
+export interface AccountStatus { admin: boolean; suspended: boolean; reason: string | null; premium?: boolean; premium_until?: string | null }
 export interface OverviewTotals {
   users: number; new_today: number; new_7d: number; new_30d: number; dau: number; wau: number; mau: number;
   visitors_today: number; visitors_7d: number; sessions_today: number; sessions_7d: number; focusing_now: number;
@@ -13,7 +13,7 @@ export interface Overview { totals: OverviewTotals; series: DayPoint[]; top_week
 export interface AdminUser {
   id: string; email: string | null; created_at: string; last_sign_in_at: string | null; username: string | null; display_name: string | null;
   avatar_path: string | null; avatar: string | null; last_seen_at: string | null; leaderboard_visibility: string | null; level: number; total_xp: number;
-  sessions: number; focus_seconds: number; is_admin: boolean; suspended: boolean; suspended_reason: string | null; providers: string[] | null;
+  sessions: number; focus_seconds: number; is_admin: boolean; suspended: boolean; suspended_reason: string | null; providers: string[] | null; is_premium?: boolean; premium_until?: string | null;
 }
 export interface AdminGroup { id: string; name: string; is_public: boolean; created_at: string; owner_username: string | null; members: number; messages: number }
 export interface AdminMessage { id: string; body: string; created_at: string; group_name: string; group_id: string; username: string | null; display_name: string | null; user_id: string }
@@ -27,9 +27,10 @@ async function rpc<T>(c: SupabaseClient, fn: string, args?: Record<string, unkno
 
 export const accountStatus = (c: SupabaseClient) => rpc<AccountStatus>(c, "my_account_status");
 export const adminOverview = (c: SupabaseClient, days = 30) => rpc<Overview>(c, "admin_overview", { p_days: days });
-export const adminUsers = (c: SupabaseClient, query: string, limit = 50, offset = 0) => rpc<{ total: number; users: AdminUser[] }>(c, "admin_users", { p_query: query, p_limit: limit, p_offset: offset });
+export const adminUsers = (c: SupabaseClient, query: string, limit = 50, offset = 0) => rpc<{ total: number; premium?: number; users: AdminUser[] }>(c, "admin_users", { p_query: query, p_limit: limit, p_offset: offset });
 export const adminSetSuspended = (c: SupabaseClient, user: string, suspended: boolean, reason = "") => rpc<void>(c, "admin_set_suspended", { p_user: user, p_suspended: suspended, p_reason: reason });
 export const adminSetAdmin = (c: SupabaseClient, user: string, admin: boolean) => rpc<void>(c, "admin_set_admin", { p_user: user, p_admin: admin });
+export const adminSetPremium = (c: SupabaseClient, user: string, premium: boolean, days: number | null = null) => rpc<void>(c, "admin_set_premium", { p_user: user, p_premium: premium, p_days: days });
 export const adminSetLeaderboardHidden = (c: SupabaseClient, user: string, hidden: boolean) => rpc<void>(c, "admin_set_leaderboard_hidden", { p_user: user, p_hidden: hidden });
 export const adminGroups = (c: SupabaseClient, query: string) => rpc<AdminGroup[]>(c, "admin_groups", { p_query: query });
 export const adminDeleteGroup = (c: SupabaseClient, id: string) => rpc<void>(c, "admin_delete_group", { p_group: id });

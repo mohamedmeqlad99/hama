@@ -11,7 +11,10 @@ describe("galaxy", () => {
     expect(kindsUnlockedBetween(3, 8)).toEqual(["moon", "comet", "ringed"]);
     expect(nextKindUnlock(1)?.id).toBe("planet");
     expect(nextKindUnlock(99)).toBeNull();
-    const levels = GALAXY_KINDS.map(k => k.level);
+    expect(isKindUnlocked("supernova", 99)).toBe(false);
+    expect(isKindUnlocked("supernova", 1, true)).toBe(true);
+    expect(unlockedKinds(1, true)).toEqual(["star", "supernova", "quasar", "wormhole"]);
+    const levels = GALAXY_KINDS.filter(k => !k.premium).map(k => k.level);
     expect([...levels].sort((a, b) => a - b)).toEqual(levels);
   });
   it("rng is deterministic", () => {

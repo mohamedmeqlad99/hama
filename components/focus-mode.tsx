@@ -54,11 +54,11 @@ const ARC_PATH = `M ${ARC.cx - ARC.rx} ${ARC.cy} A ${ARC.rx} ${ARC.ry} 0 0 1 ${A
 export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number; week: { name: string; v: number }[] }
 
 export function FocusMode({ lang, timer, time, durations, level, totalXp, today, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
-  completion, onSummaryAction, onCompleteTask, shareName = null }: {
+  completion, onSummaryAction, onCompleteTask, shareName = null, premium = false }: {
   lang: Language; timer: TimerState; time: string; durations: Record<TimerMode, number>; level: number; totalXp: number; today: TodayStats;
   tasks: Task[]; taskId: string | null; onSelectTask: (id: string | null) => void;
   onToggle: () => void; onEnd: () => void; onSkip: () => void; onExit: () => void; onSetFocusMinutes: (m: number) => void;
-  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void; shareName?: string | null;
+  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void; shareName?: string | null; premium?: boolean;
 }) {
   const ar = lang === "ar";
   const unlocked = unlockedEnvironments(level);
@@ -69,7 +69,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
   const [soundOpen, setSoundOpen] = useState(false);
   // Remember the raw choice; show it only once the level allows it (the level may still be loading).
   const [savedKind, setSavedKind] = useState<GalaxyKind>(() => readGalaxyKind(Number.MAX_SAFE_INTEGER));
-  const galaxyKind: GalaxyKind = isKindUnlocked(savedKind, level) ? savedKind : "star";
+  const galaxyKind: GalaxyKind = isKindUnlocked(savedKind, level, premium) ? savedKind : "star";
   const pickKind = (k: GalaxyKind) => { setSavedKind(k); try { localStorage.setItem(GALAXY_KIND_KEY, k); } catch {} };
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -177,7 +177,7 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
           </select>
         </label>
         <DurationPicker lang={lang} minutes={durations.focus} onChange={onSetFocusMinutes}/>
-        <KindPicker lang={lang} level={level} value={galaxyKind} onChange={pickKind}/>
+        <KindPicker lang={lang} level={level} value={galaxyKind} onChange={pickKind} premium={premium}/>
         <p className="fw-reward-hint"><Sparkles size={13}/>{xpForSession(durations.focus * 60) > 0 ? (ar ? `+${xpForSession(durations.focus * 60)} XP عند الإكمال` : `+${xpForSession(durations.focus * 60)} XP on completion`) : (ar ? "الجلسات من 5 دقائق فأكثر تمنح XP" : "Sessions of 5+ minutes earn XP")}</p>
       </div>}
       {state !== "idle" && state !== "completed" && <p className="fw-motto">{state === "paused" ? (ar ? "النجمة تنتظرك." : "The star is waiting for you.") : motto}</p>}

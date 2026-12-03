@@ -14,7 +14,7 @@ import {
   respondFriendRequest, sendFriendRequest, updateProfile,
 } from "@/lib/social-data";
 import { GalaxyMini } from "@/components/galaxy";
-import { AchievementBadge, Avatar, displayName, LevelBadge, RarityTag, SignInRequired, TitleTag, useNav, XpBar } from "@/components/game-ui";
+import { AchievementBadge, Avatar, displayName, LevelBadge, PremiumBadge, RarityTag, SignInRequired, TitleTag, useNav, XpBar } from "@/components/game-ui";
 import { getProfileExtras, ProfileExtras } from "@/lib/progression-data";
 
 type Tab = "overview" | "stats" | "achievements" | "activity" | "world" | "groups";
@@ -78,6 +78,7 @@ export function ProfilePage({ lang, username, userId, onOwnProfileChanged }: {
       <div className="phv-main">
         <p className="phv-title">{profile.title ? <TitleTag code={profile.title} lang={lang}/> : levelTitle(lp.level, lang)}{profile.focusing ? <b className="chip focusing">{ar ? "يركّز الآن" : "Focusing now"}</b> : profile.online ? <b className="chip online">{ar ? "متصل" : "Online"}</b> : null}</p>
         <h1 className={`name-text ${profile.name_effect || ""}`}>{displayName(profile, ar)}</h1>
+        {profile.premium && <PremiumBadge lang={lang}/>}
         <p className="phv-handle"><bdi>@{profile.username}</bdi></p>
         {profile.bio && <p className="phv-bio">{profile.bio}</p>}
         <div className="phv-meta">

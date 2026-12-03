@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, PointerEvent as ReactPointerEvent, useContext, useEffect, useId, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
-import { Check, Lock, Minus, Orbit, Pencil, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Crown, Lock, Minus, Orbit, Pencil, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
@@ -66,6 +66,22 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
     case "pulsar": return <g><g className="gx-orbit" style={{ ["--d" as string]: `${1.6 + spin}s` }}>
       <path d={`M0 0 L${s * 4.2} ${-s * .4} L${s * 4.2} ${s * .4}Z`} fill={`url(#${uid}-beam)`}/><path d={`M0 0 L${s * 4.2} ${-s * .4} L${s * 4.2} ${s * .4}Z`} fill={`url(#${uid}-beam)`} transform="rotate(180)"/></g>
       <circle r={s * 2} fill={`url(#${uid}-glow0)`} className="gx-pulse"/><circle r={s * .35} fill="#fff"/></g>;
+    case "supernova": return <g>
+      <circle r={s * 3.2} fill={`url(#${uid}-n${b})`} className="gx-breathe" style={{ ["--d" as string]: "5s" }}/>
+      <circle r={s * 2.1} fill="none" stroke={`hsl(${hue} 95% 75%)`} strokeOpacity=".55" strokeWidth={s * .16} className="gx-shock"/>
+      <circle r={s * 1.4} fill="none" stroke="#fff3d6" strokeOpacity=".5" strokeWidth={s * .1} className="gx-shock" style={{ animationDelay: "-1.2s" }}/>
+      <g opacity=".85">{Array.from({ length: 10 }, (_, i) => <line key={i} x1={0} y1={-s * .6} x2={0} y2={-s * (i % 2 ? 2 : 2.8)} stroke="#fff" strokeWidth={s * .08} strokeLinecap="round" transform={`rotate(${i * 36 + angle % 36})`}/>)}</g>
+      <circle r={s * 1.5} fill={`url(#${uid}-glow3)`}/><circle r={s * .38} fill="#fff"/></g>;
+    case "quasar": return <g transform={`rotate(${(angle % 50) - 25})`}>
+      <path d={`M0 0 L${-s * .35} ${-s * 6} L${s * .35} ${-s * 6}Z`} fill={`url(#${uid}-beam)`} transform="rotate(90)"/>
+      <path d={`M0 0 L${-s * .35} ${-s * 6} L${s * .35} ${-s * 6}Z`} fill={`url(#${uid}-beam)`} transform="rotate(-90)"/>
+      <ellipse rx={s * .7} ry={s * 2.2} fill={`url(#${uid}-disk)`} className="gx-breathe" style={{ ["--d" as string]: "3s" }}/>
+      <circle r={s * 2} fill={`url(#${uid}-glow0)`}/><circle r={s * .4} fill="#fff"/></g>;
+    case "wormhole": return <g>
+      <circle r={s * 2.4} fill={`url(#${uid}-n${b})`} opacity=".7"/>
+      <g className="gx-orbit" style={{ ["--d" as string]: `${8 + spin * 4}s` }}>{[2, 1.6, 1.25, .95, .7].map((k, i) => <ellipse key={i} rx={s * k} ry={s * k * .62} cx={s * (2 - k) * .18} fill="none"
+        stroke={`hsl(${(hue + i * 25) % 360} 90% ${70 - i * 6}%)`} strokeOpacity={.75 - i * .08} strokeWidth={s * (.16 - i * .02)} strokeDasharray={i % 2 ? `${s * .6} ${s * .3}` : undefined}/>)}</g>
+      <ellipse rx={s * .5} ry={s * .32} cx={s * .3} fill="#05030f"/></g>;
     case "blackhole": return <g transform={`rotate(${(angle % 40) - 20})`}>
       <ellipse rx={s * 2.4} ry={s * .75} fill={`url(#${uid}-disk)`}/>
       <circle r={s * 1.05} fill="none" stroke="#ffd9a0" strokeOpacity=".7" strokeWidth={s * .14}/>
@@ -77,7 +93,7 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
 /** Little standalone icon of a kind (picker, legend, summary). */
 export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; size?: number; hue?: number }) {
   const uid = useId().replace(/:/g, "");
-  const s = kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
+  const s = kind === "supernova" ? 5.5 : kind === "quasar" ? 4.2 : kind === "wormhole" ? 7.5 : kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
   return <svg width={size} height={size} viewBox="-20 -20 40 40" aria-hidden="true" className="gx-icon">
     <DefsCtx.Provider value={uid}><GalaxyDefs uid={uid}/><g transform={kind === "comet" ? "translate(-11 6)" : undefined}><BodyGlyph kind={kind} s={s} hue={hue} angle={kind === "comet" ? -25 : 10}/></g></DefsCtx.Provider>
   </svg>;
@@ -87,7 +103,7 @@ export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; siz
 export function FormingBody({ kind, progress, lang, paused }: { kind: GalaxyKind; progress: number; lang: Language; paused?: boolean }) {
   const uid = "fb" + useId().replace(/:/g, "");
   const p = Math.min(1, Math.max(0, progress));
-  const s = kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
+  const s = kind === "supernova" ? 8 : kind === "quasar" ? 6 : kind === "wormhole" ? 11 : kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
   const C = 2 * Math.PI * 46;
   const dust = useMemo(() => { const r = rng(kind.length * 977); return Array.from({ length: 18 }, (_, i) => ({ a: r() * 360, d: 2.5 + r() * 3.5, delay: -r() * 6, size: .6 + r() * 1.2, i })); }, [kind]);
   return <div className={`fb ${paused ? "paused" : ""} ${p >= 1 ? "done" : ""}`} style={{ ["--fp" as string]: p }} aria-label={lang === "ar" ? `يتشكّل: ${kindInfo(kind).ar}` : `Forming: ${kindInfo(kind).en}`}>
@@ -208,7 +224,7 @@ export function GalaxyScene({ bodies, lang, interactive = true, highlightId, cla
 /** A fixed sample galaxy (welcome screen). */
 export const DEMO_GALAXY: GalaxyBody[] = (() => {
   const r = rng(2026), kinds = GALAXY_KINDS.map(k => k.id);
-  return Array.from({ length: 70 }, (_, i) => ({ id: i, kind: r() < .5 ? "star" : kinds[Math.floor(r() * kinds.length)], seed: Math.floor(r() * 1e9), minutes: 15 + Math.floor(r() * 60), created_at: "2026-01-01T00:00:00Z" }));
+  return Array.from({ length: 70 }, (_, i) => ({ id: i, kind: r() < .5 ? "star" : kinds[Math.floor(r() * kinds.length)], seed: Math.floor(r() * 1e9), minutes: 15 + Math.floor(r() * 60), created_at: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 3), 12)).toISOString() }));
 })();
 
 function RenameBody({ lang, initial, onSave }: { lang: Language; initial: string; onSave: (name: string) => Promise<void> }) {
@@ -250,7 +266,7 @@ export function useGalaxy(username: string | null | undefined, enabled = true, v
 
 // ---------------------------------------------------------------- page
 
-export function GalaxyPage({ lang, level, signedIn }: { lang: Language; level: number; signedIn: boolean }) {
+export function GalaxyPage({ lang, level, signedIn, premium = false }: { lang: Language; level: number; signedIn: boolean; premium?: boolean }) {
   const ar = lang === "ar";
   const [version, setVersion] = useState(0);
   const g = useGalaxy(null, signedIn && !!supabase, version);
@@ -279,10 +295,10 @@ export function GalaxyPage({ lang, level, signedIn }: { lang: Language; level: n
     <section className="glass-panel">
       <h3 className="panel-h"><Sparkles size={16}/>{ar ? "أجرام المجرة" : "Celestial bodies"}</h3>
       <p className="muted small">{ar ? "اختر نوع الجرم من صفحة التركيز قبل أن تبدأ. كلما ارتفع مستواك فُتحت أجرام أندر." : "Pick the kind of body on the Focus page before you start. Rarer bodies unlock as your level rises."}</p>
-      <div className="gx-legend">{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level); return <div key={k.id} className={`gx-kind ${open ? "" : "locked"}`}>
+      <div className="gx-legend">{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <div key={k.id} className={`gx-kind ${open ? "" : "locked"} ${k.premium ? "prem" : ""}`}>
         <KindIcon kind={k.id} size={54}/>
-        <div><b>{k[lang]}</b><small>{open ? (ar ? k.descAr : k.descEn) : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}</small></div>
-        {open ? <span className="gx-count">{(counts[k.id] || 0).toLocaleString(ar ? "ar-EG" : "en-US")}</span> : <Lock size={15}/>}
+        <div><b>{k[lang]}{k.premium && <span className="prem-tag"><Crown size={10}/>{ar ? "مميز" : "Premium"}</span>}</b><small>{open || k.premium ? (ar ? k.descAr : k.descEn) : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}</small></div>
+        {open ? <span className="gx-count">{(counts[k.id] || 0).toLocaleString(ar ? "ar-EG" : "en-US")}</span> : k.premium ? <Crown size={15}/> : <Lock size={15}/>}
       </div>; })}</div>
       {next && <p className="gx-next"><Lock size={13}/>{ar ? `التالي: ${next.ar} في المستوى ${next.level}` : `Next: ${next.en} at level ${next.level}`}</p>}
     </section>
@@ -300,10 +316,11 @@ export function GalaxyMini({ lang, username, enabled = true }: { lang: Language;
 }
 
 /** Focus page: what this session will become. */
-export function KindPicker({ lang, level, value, onChange }: { lang: Language; level: number; value: GalaxyKind; onChange: (k: GalaxyKind) => void }) {
+export function KindPicker({ lang, level, value, onChange, premium = false }: { lang: Language; level: number; value: GalaxyKind; onChange: (k: GalaxyKind) => void; premium?: boolean }) {
   const ar = lang === "ar";
   return <div className="gx-picker"><span>{ar ? "ماذا ستضيف لمجرتك؟" : "What will this session become?"}</span>
-    <div role="radiogroup" aria-label={ar ? "نوع الجرم" : "Body kind"}>{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level); return <button key={k.id} role="radio" aria-checked={value === k.id} disabled={!open}
-      className={value === k.id ? "on" : ""} onClick={() => onChange(k.id)} title={open ? k[lang] : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}>
-      <KindIcon kind={k.id} size={34}/>{open ? <small>{k[lang]}</small> : <small className="gx-lock"><Lock size={10}/>{k.level}</small>}</button>; })}</div></div>;
+    <div role="radiogroup" aria-label={ar ? "نوع الجرم" : "Body kind"}>{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <button key={k.id} role="radio" aria-checked={value === k.id} disabled={!open}
+      className={`${value === k.id ? "on" : ""} ${k.premium ? "prem" : ""}`} onClick={() => onChange(k.id)}
+      title={open ? k[lang] : k.premium ? (ar ? "للمشتركين المميزين" : "Premium only") : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}>
+      <KindIcon kind={k.id} size={34}/>{open ? <small>{k[lang]}</small> : k.premium ? <small className="gx-lock"><Crown size={10}/>{ar ? "مميز" : "Pro"}</small> : <small className="gx-lock"><Lock size={10}/>{k.level}</small>}</button>; })}</div></div>;
 }

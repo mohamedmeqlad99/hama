@@ -612,4 +612,34 @@ select name_galaxy_body((select id from gb_id), '');
 select hama_test.ok((select get_galaxy()->'bodies'->0->>'name') is null, 'an empty name clears it');
 reset role;
 
+-- Premium -----------------------------------------------------------------
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok(not (my_account_status()->>'premium')::boolean, 'users start without premium');
+create temp table ps1 as select start_focus_session(1500) as id;
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from ps1), 'supernova')$$) = '42501', 'premium kinds need premium');
+select hama_test.ok(hama_test.try($$insert into premium_users(user_id) values (auth.uid())$$) <> 'ok', 'users cannot grant themselves premium');
+select hama_test.ok(hama_test.try($$select admin_set_premium(auth.uid(), true, null)$$) = '42501', 'non-admins cannot grant premium');
+reset role;
+insert into app_admins (user_id) values (:bob) on conflict do nothing;
+set role authenticated;
+select hama_test.as_user(:bob);
+select hama_test.ok(hama_test.try($$select admin_set_premium('00000000-0000-0000-0000-00000000000c', true, 0)$$) = '22023', 'premium days must be positive');
+select admin_set_premium(:mallory, true, 30);
+select hama_test.ok((admin_users('mallory', 10, 0)->'users'->0->>'is_premium')::boolean and (admin_users('', 10, 0)->>'premium')::int = 1, 'admin sees premium users');
+select hama_test.as_user(:mallory);
+select hama_test.ok((my_account_status()->>'premium')::boolean and my_account_status()->>'premium_until' is not null, 'premium status visible to the user');
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from ps1), 'supernova')$$) = 'ok', 'premium users can pick premium kinds');
+reset role;
+select hama_test.ok((select (profile_card(p)->>'premium')::boolean from profiles p where p.id = :mallory), 'profile cards carry the premium flag');
+update premium_users set expires_at = now() - interval '1 day' where user_id = :mallory;
+set role authenticated;
+select hama_test.as_user(:mallory);
+select hama_test.ok(not (my_account_status()->>'premium')::boolean, 'expired premium no longer counts');
+select hama_test.as_user(:bob);
+select admin_set_premium(:mallory, false, null);
+select hama_test.ok((select count(*) from jsonb_array_elements(admin_recent_actions()) a where a->>'action' in ('grant_premium', 'revoke_premium')) = 2, 'premium changes are audited');
+reset role;
+delete from app_admins;
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

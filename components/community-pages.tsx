@@ -10,7 +10,7 @@ import {
   BoardMetric, BoardPeriod, BoardRow, BoardScope, discoverUsers, DiscoverCategory, DiscoverRow, FriendEntry, friendsOverview, FriendsOverview,
   leaderboard, ProfileCard, searchUsers,
 } from "@/lib/social-data";
-import { AchievementBadge, Avatar, displayName, LevelBadge, ProfileLink, SignInRequired } from "@/components/game-ui";
+import { AchievementBadge, Avatar, displayName, LevelBadge, PremiumBadge, ProfileLink, SignInRequired } from "@/components/game-ui";
 
 const errorText = (ar: boolean) => ar ? "تعذّر التحميل. حاول مرة أخرى." : "Couldn't load. Please try again.";
 const relTime = (iso: string, ar: boolean) => {
@@ -27,7 +27,7 @@ function PersonRow({ person, lang, meta, badge }: { person: ProfileCard & { onli
   return <ProfileLink username={person.username} className="person-row">
     <span className="pr-avatar"><Avatar path={person.avatar_path} glyph={person.avatar} name={person.username} userId={person.id} size={44} frame={person.frame} effect={person.effect}/>
       {person.focusing ? <span className="presence focusing"/> : person.online ? <span className="presence online"/> : null}</span>
-    <span className="pr-text"><b>{displayName(person, ar)}</b><small><bdi>@{person.username}</bdi></small></span>
+    <span className="pr-text"><b>{displayName(person, ar)}{person.premium && <PremiumBadge lang={lang} compact/>}</b><small><bdi>@{person.username}</bdi></small></span>
     {meta && <span className="pr-meta">{meta}</span>}
     {badge ?? <LevelBadge level={person.level}/>}
   </ProfileLink>;

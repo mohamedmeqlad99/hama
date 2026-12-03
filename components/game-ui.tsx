@@ -111,6 +111,13 @@ export function SignInRequired({ lang }: { lang: Language }) {
   return <div className="game-empty"><Sparkles size={28}/><h3>{ar ? "سجّل الدخول لاستخدام هذه الميزة" : "Sign in to use this feature"}</h3></div>;
 }
 
+/** Gold "Premium" mark next to a name. */
+export function PremiumBadge({ lang, compact }: { lang: Language; compact?: boolean }) {
+  const ar = lang === "ar";
+  return <span className={`premium-badge ${compact ? "compact" : ""}`} title={ar ? "عضو مميز" : "Premium member"} aria-label={ar ? "عضو مميز" : "Premium member"}>
+    <Crown size={compact ? 11 : 12}/>{!compact && (ar ? "مميز" : "Premium")}</span>;
+}
+
 export const displayName = (p: { display_name?: string | null; username?: string | null } | null | undefined, ar: boolean) =>
   p?.display_name || p?.username || (ar ? "مستكشف" : "Explorer");
 

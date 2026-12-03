@@ -1242,3 +1242,23 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
   .share-dialog { padding: 16px; }
   .share-actions button { flex: 1; justify-content: center; }
 }
+.gx-shock { animation: gx-shock 3.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes gx-shock { from { transform: scale(.55); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gx-shock { animation: none; } }
+
+/* Premium */
+.premium-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; margin-inline-start: 8px; border-radius: 999px; vertical-align: middle;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: #2a1a00; background: linear-gradient(135deg, #fde68a, #f3c36b 45%, #e4a43c); box-shadow: 0 0 14px -3px rgba(243, 195, 107, .8); }
+.premium-badge.compact { height: 18px; width: 18px; padding: 0; justify-content: center; margin-inline-start: 6px; }
+.chip.premium { color: #2a1a00; background: linear-gradient(135deg, #fde68a, #f3c36b); border-color: transparent; }
+.prem-tag { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #2a1a00; background: linear-gradient(135deg, #fde68a, #f3c36b); vertical-align: middle; }
+.gx-kind.prem { border-color: rgba(243, 195, 107, .35); background: linear-gradient(135deg, rgba(243, 195, 107, .08), transparent 60%), var(--surface); }
+.gx-kind.prem.locked { opacity: .8; }
+.gx-kind.prem.locked .gx-icon { filter: saturate(.5) brightness(.8); }
+.gx-picker button.prem { border-color: rgba(243, 195, 107, .35); }
+.gx-picker button.prem:disabled { opacity: .7; }
+.gx-picker button.prem:disabled .gx-icon { filter: saturate(.4) brightness(.75); }
+.gx-picker button.prem .gx-lock { color: #f3c36b; }
+.plan-row.is-premium { border-color: rgba(243, 195, 107, .4); background: linear-gradient(135deg, rgba(243, 195, 107, .1), transparent 55%), var(--surface); }
+.plan-row h3 { display: flex; align-items: center; }
+.plan-perks { font-size: 13px; color: var(--gold); font-weight: 600; }

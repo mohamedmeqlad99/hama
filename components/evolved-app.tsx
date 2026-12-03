@@ -11,7 +11,7 @@ import { autoStatusFor, getOpenRoom, setAutoStatus } from "@/lib/focus-presence"
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
 import { GroupsView } from "@/components/social-views";
-import { Avatar, LevelBadge, NavContext, Slogan, XpBar } from "@/components/game-ui";
+import { Avatar, LevelBadge, NavContext, PremiumBadge, Slogan, XpBar } from "@/components/game-ui";
 import { DEMO_GALAXY, GalaxyPage, GalaxyScene } from "@/components/galaxy";
 import { readGalaxyKind } from "@/lib/galaxy";
 import { AdminPage } from "@/components/admin-page";
@@ -352,7 +352,7 @@ export default function EvolvedApp(){
     week:weekChart(shownStats.sessions,ar?"ar":"en"),
   };
   if(view==="focus")return <NavContext.Provider value={navCtx}>
-    <FocusMode shareName={myProfile?.display_name||myProfile?.username||null} lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
+    <FocusMode premium={!!account?.premium} shareName={myProfile?.display_name||myProfile?.username||null} lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
       onToggle={toggleTimer} onEnd={endSession} onSkip={()=>beginFrom(nextMode(timer,durations))} onExit={exitFocus} onSetFocusMinutes={setFocusMinutes}
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
@@ -366,7 +366,7 @@ export default function EvolvedApp(){
     <div className="shell-sky" aria-hidden="true"/>
     <aside className={`evolved-sidebar game-rail ${mobileNav?"open":""}`}>
       <button className="mobile-close" onClick={()=>setMobileNav(false)} aria-label={ar?"إغلاق":"Close"}><X/></button>
-      <div className="brand evolved-brand"><div className="brand-mark">هـ</div><span>{ar?"هَمّة":"Hama"}</span></div>
+      <div className="brand evolved-brand"><div className="brand-mark">هـ</div><span>{ar?"هَمّة":"Hama"}</span>{account?.premium&&<PremiumBadge lang={lang} compact/>}</div>
       <nav>{nav.map(item=>{const Icon=item.key==="profile"?null:item.icon;return <button key={item.key} className={view===item.key?"e-nav active":"e-nav"} onClick={()=>navGo(item.key)} aria-current={view===item.key?"page":undefined}>
         {Icon?<Icon size={18}/>:<Avatar path={myProfile?.avatar_path} glyph={myProfile?.avatar} name={myProfile?.username||profile?.username} userId={userId} size={20}/>}<span>{titles[item.key][lang]}</span>{item.badge?<b className="nav-count">{item.badge}</b>:null}</button>})}</nav>
       <Slogan size="sm" showTranslation={false} className="rail-slogan"/>
@@ -388,7 +388,7 @@ export default function EvolvedApp(){
       {account?.suspended&&<p className="sync-error suspended-banner" role="alert"><Ban size={15}/>{ar?"حسابك موقوف، يمكنك التصفح فقط.":"Your account is suspended — you can browse but not post or focus."}{account.reason?` (${account.reason})`:""}</p>}
       <div className="view-stage" key={view+(route.username||"")}>
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
-      {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId}/>}
+      {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId} premium={!!account?.premium}/>}
       {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
       {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
       {view==="groups"&&<GroupsView lang={lang} userId={userId}/>}
@@ -397,7 +397,7 @@ export default function EvolvedApp(){
       {view==="discover"&&<DiscoverPage lang={lang} userId={userId}/>}
       {view==="achievements"&&<AchievementsPage lang={lang} userId={userId} progress={myProgress} onChanged={refreshProgress}/>}
       {view==="profile"&&<ProfilePage lang={lang} username={route.username||null} userId={userId} onOwnProfileChanged={onOwnProfileChanged}/>}
-      {view==="settings"&&<SettingsView signedIn={signedIn} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
+      {view==="settings"&&<SettingsView premium={account?.premium?{until:account.premium_until??null}:null} signedIn={signedIn} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} email={sessionUser?.email} onSignOut={backend?signOut:undefined} onPrivacy={signedIn?()=>navGo("profile"):undefined}/>}
       </div>
     </main>
     <nav className="mobile-dock" aria-label={ar?"التنقل":"Navigation"}>
@@ -470,7 +470,8 @@ function TasksView({tasks,onAdd,onToggle,onRemove,lang}:{tasks:Task[];onAdd:(tit
  {tasks.length?<><section className="glass-panel task-list-v2">{open.length?open.map(row):<p className="muted">{ar?"أنجزت كل شيء!":"All clear!"}</p>}</section>{done.length>0&&<section className="glass-panel task-list-v2 done-list"><h3 className="panel-h">{ar?"مُنجزة":"Completed"}</h3>{done.map(row)}</section>}</>
  :<div className="game-empty"><Check size={30}/><h3>{ar?"لا توجد مهام بعد":"No tasks yet"}</h3><p>{ar?"أضف مهمة ثم اخترها عند بدء جلسة تركيز.":"Add a task, then pick it when you start a focus session."}</p></div>}</div>}
 
-function SettingsView({signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
+function SettingsView({premium,signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{premium?:{until:string|null}|null;signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
+{signedIn&&<section className={`glass-panel setting-v2 plan-row ${premium?"is-premium":""}`}><div><h3>{ar?"خطتك":"Your plan"}{premium&&<PremiumBadge lang={lang}/>}</h3><p>{premium?(premium.until?(ar?`مميز حتى ${new Date(premium.until).toLocaleDateString("ar",{day:"numeric",month:"long",year:"numeric"})}`:`Premium until ${new Date(premium.until).toLocaleDateString("en",{day:"numeric",month:"long",year:"numeric"})}`):(ar?"مميز بلا تاريخ انتهاء":"Premium, no end date")):(ar?"مجانية — المزايا المميزة قادمة قريباً":"Free — premium is coming soon")}</p></div>{premium?<span className="plan-perks">{ar?"أجرام مميزة في مجرتك":"Premium galaxy bodies unlocked"}</span>:null}</section>}
 <section className="glass-panel setting-v2"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="seg-tabs small"><button className={lang=== "ar"?"on":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"on":""} onClick={()=>setLang("en")}>English</button></div></section>
 <section className="glass-panel setting-v2"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="seg-tabs small"><button className={theme=== "dark"?"on":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"on":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></section>
 {onPrivacy&&<section className="glass-panel setting-v2"><div><h3>{ar?"الخصوصية ولوحة المتصدرين":"Privacy & leaderboards"}</h3><p>{ar?"من يرى ملفك، وهل تظهر في الترتيب":"Who sees your profile and whether you appear in rankings"}</p></div><button className="btn-ghost" onClick={onPrivacy}>{ar?"تعديل من ملفك":"Edit in your profile"}<ChevronRight size={15} className="flip-rtl"/></button></section>}
