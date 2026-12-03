@@ -1428,3 +1428,20 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .ss-earned { background: radial-gradient(circle at 20% 50%, rgba(125, 211, 252, .3), rgba(10, 12, 30, .5)); border-color: rgba(125, 211, 252, .45); }
 .ss-earned.magnetar { background: radial-gradient(circle at 20% 50%, rgba(129, 140, 248, .5), rgba(243, 195, 107, .12)); border-color: #a5b4fc; box-shadow: 0 0 40px -8px rgba(129, 140, 248, .9); animation: gx-card .5s ease-out, ss-glow 2.4s ease-in-out infinite; }
 @keyframes ss-glow { 50% { box-shadow: 0 0 60px -4px rgba(165, 180, 252, 1); } }
+
+/* Install app */
+.install-app { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 46px; padding: 0 18px; border-radius: 12px; font-weight: 700; font-size: 14.5px;
+  color: #eef1fb; background: linear-gradient(135deg, rgba(124, 58, 237, .35), rgba(56, 189, 248, .2)); border: 1px solid rgba(196, 181, 253, .45); cursor: pointer; }
+.install-app:hover { background: linear-gradient(135deg, rgba(124, 58, 237, .5), rgba(56, 189, 248, .3)); }
+.welcome-install { margin-top: 12px; width: fit-content; }
+.settings-install { width: 100%; margin-bottom: 4px; }
+.install-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center; padding: 16px; background: rgba(3, 5, 14, .6); backdrop-filter: blur(6px); }
+@media (min-width: 640px) { .install-veil { place-items: center; } }
+.install-help { position: relative; width: min(420px, 100%); padding: 22px; border-radius: 20px; color: #eef1fb; background: #0d1130; border: 1px solid rgba(148, 168, 230, .25); }
+.install-help h3 { margin: 0 0 14px; }
+.install-help ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
+.install-help li { display: flex; align-items: center; gap: 12px; font-size: 14.5px; line-height: 1.5; }
+.install-help li svg, .install-dots { flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 10px; background: rgba(167, 139, 250, .2); color: #c4b5fd; display: grid; place-items: center; font-weight: 800; }
+.install-help p { margin: 16px 0 0; font-size: 13px; color: #9aa3c4; }
+.install-close { position: absolute; top: 12px; inset-inline-end: 12px; color: #9aa3c4; }
+@media (max-width: 760px) { .welcome-install { width: 100%; } }
