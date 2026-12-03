@@ -180,8 +180,14 @@ export default function EvolvedApp(){
     recordVisit(client,userId);
     if(!userId)return;
     let current=true;
-    accountStatus(client).then(status=>{if(current)setStatusState({userId,status})}).catch(()=>undefined);
-    return()=>{current=false};
+    // Re-check now, every minute and when the tab regains focus, so premium or
+    // suspension changes apply without signing out.
+    const load=()=>{accountStatus(client).then(status=>{if(current)setStatusState({userId,status})}).catch(()=>undefined)};
+    load();
+    const id=setInterval(load,60_000);
+    const onFocus=()=>{if(document.visibilityState==="visible")load()};
+    window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);
+    return()=>{current=false;clearInterval(id);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus)};
   },[userId]);
   // Presence heartbeat, timezone for streak days, friend-request badge.
   useEffect(()=>{
