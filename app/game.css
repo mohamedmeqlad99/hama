@@ -1420,3 +1420,11 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
   .ws-focus .fb svg { width: 170px; height: 170px; }
   .ws-focus > b { font-size: 48px; }
 }
+.gx-earned-h { margin-top: 22px; }
+.gx-kind.earned { border-color: rgba(125, 211, 252, .3); background: linear-gradient(135deg, rgba(125, 211, 252, .08), transparent 60%), var(--surface); }
+.gx-kind.earned.legend { border-color: rgba(165, 180, 252, .55); background: linear-gradient(135deg, rgba(129, 140, 248, .2), rgba(243, 195, 107, .06) 70%), var(--surface); box-shadow: 0 0 24px -10px rgba(129, 140, 248, .8); }
+.gx-kind.earned.locked { opacity: .75; }
+.gx-kind.earned.locked .gx-icon { filter: saturate(.5) brightness(.75); }
+.ss-earned { background: radial-gradient(circle at 20% 50%, rgba(125, 211, 252, .3), rgba(10, 12, 30, .5)); border-color: rgba(125, 211, 252, .45); }
+.ss-earned.magnetar { background: radial-gradient(circle at 20% 50%, rgba(129, 140, 248, .5), rgba(243, 195, 107, .12)); border-color: #a5b4fc; box-shadow: 0 0 40px -8px rgba(129, 140, 248, .9); animation: gx-card .5s ease-out, ss-glow 2.4s ease-in-out infinite; }
+@keyframes ss-glow { 50% { box-shadow: 0 0 60px -4px rgba(165, 180, 252, 1); } }

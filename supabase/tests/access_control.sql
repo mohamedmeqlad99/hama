@@ -695,4 +695,32 @@ reset role;
 delete from app_admins;
 delete from premium_users;
 
+-- Earned galaxy bodies -----------------------------------------------------
+set role authenticated;
+select hama_test.as_user(:alice);
+create temp table eb1 as select start_focus_session(3600) id;
+select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from eb1), 'magnetar')$$) = '22023', 'earned kinds cannot be picked');
+reset role;
+update focus_sessions set started_at = now() - interval '61 minutes' where id = (select id from eb1);
+-- Six earlier consecutive days with a finished session (day 6 is yesterday).
+insert into focus_sessions (user_id, session_type, duration_seconds, planned_seconds, status, started_at, ended_at)
+select :alice, 'focus', 1500, 1500, 'completed', now() - make_interval(days => g) - interval '30 minutes', now() - make_interval(days => g)
+from generate_series(1, 6) g;
+delete from galaxy_bodies where user_id = :alice and kind in ('crystal', 'aurora', 'magnetar');
+set role authenticated;
+select hama_test.as_user(:alice);
+select complete_focus_session((select id from eb1));
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and kind = 'crystal' and award_key = 'crystal:' || (select id from eb1)) = 1, 'a full-hour session earns a Crystal World');
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and kind = 'magnetar') = 1, 'day 7 of a streak earns a Magnetar');
+create temp table eb2 as select start_focus_session(1500) id;
+reset role;
+update focus_sessions set started_at = now() - interval '26 minutes' where id = (select id from eb2);
+set role authenticated;
+select hama_test.as_user(:alice);
+select complete_focus_session((select id from eb2));
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and kind = 'magnetar') = 1, 'only one Magnetar per streak day');
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and kind = 'crystal') = 1, 'short sessions earn no crystal');
+select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid() and kind = 'aurora') = 0, 'under 3 hours today: no Aurora');
+reset role;
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

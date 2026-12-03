@@ -12,7 +12,7 @@ import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-u
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { describeEvent } from "@/components/achievements-page";
 import { rewardName } from "@/lib/rewards";
-import { GalaxyKind, GALAXY_KIND_KEY, isKindUnlocked, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
+import { earnedForSession, GalaxyKind, GALAXY_KIND_KEY, isKindUnlocked, kindInfo, kindsUnlockedBetween, readGalaxyKind } from "@/lib/galaxy";
 import { FormingBody, KindIcon, KindPicker } from "@/components/galaxy";
 import { ShareCardDialog } from "@/components/share-card";
 
@@ -250,6 +250,8 @@ export function SessionSummary({ lang, completion, task, onAction, onCompleteTas
     {completion.local && <p className="ss-note">{ar ? "وضع محلي: الجلسة محفوظة في هذا المتصفح فقط." : "Local mode: saved in this browser only."}</p>}
 
     {r && !completion.local && <div className="ss-galaxy"><KindIcon kind={bodyKind} size={56}/><div><small>{ar ? "أُضيف إلى مجرتك" : "Added to your galaxy"}</small><b>{kindInfo(bodyKind)[lang]}</b></div></div>}
+    {r && !completion.local && earnedForSession(r.duration_seconds || completion.duration, r.today_seconds, r.streak).map(k => <div key={k} className={`ss-galaxy ss-earned ${k}`}>
+      <KindIcon kind={k} size={k === "magnetar" ? 76 : 60}/><div><small>{ar ? "مكافأة إنجاز!" : "Achievement bonus!"}</small><b>{kindInfo(k)[lang]}</b><small>{ar ? kindInfo(k).earned!.ar : kindInfo(k).earned!.en}</small></div></div>)}
     {r && <>
       <div className="ss-xp" dir="ltr"><Sparkles size={18}/><b>+{xp}</b><span>XP</span></div>
       {breakdown.length > 1 && <div className="ss-breakdown">{breakdown.map(b => <span key={b.kind}>{BREAKDOWN_LABEL[b.kind][lang]} <b dir="ltr">+{b.xp}</b></span>)}</div>}
