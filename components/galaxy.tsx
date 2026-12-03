@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, PointerEvent as ReactPointerEvent, useContext, useEffect, useId, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
-import { Check, Crown, Lock, Minus, Orbit, Pencil, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Crown, Lock, Minus, Orbit, Pencil, Plus, RotateCcw, Sparkles, Trophy, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
-import { ARMS, constellationLinks, GalaxyBody, GalaxyKind, galaxyCounts, GALAXY_KINDS, isKindUnlocked, kindInfo, layoutGalaxy, nextKindUnlock, PlacedBody, rng } from "@/lib/galaxy";
+import { ARMS, constellationLinks, EARNED_KINDS, GalaxyBody, PICKABLE_KINDS, GalaxyKind, galaxyCounts, GALAXY_KINDS, isKindUnlocked, kindInfo, layoutGalaxy, nextKindUnlock, PlacedBody, rng } from "@/lib/galaxy";
 
 // ---------------------------------------------------------------- shared SVG defs
 
@@ -82,6 +82,29 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
       <g className="gx-orbit" style={{ ["--d" as string]: `${8 + spin * 4}s` }}>{[2, 1.6, 1.25, .95, .7].map((k, i) => <ellipse key={i} rx={s * k} ry={s * k * .62} cx={s * (2 - k) * .18} fill="none"
         stroke={`hsl(${(hue + i * 25) % 360} 90% ${70 - i * 6}%)`} strokeOpacity={.75 - i * .08} strokeWidth={s * (.16 - i * .02)} strokeDasharray={i % 2 ? `${s * .6} ${s * .3}` : undefined}/>)}</g>
       <ellipse rx={s * .5} ry={s * .32} cx={s * .3} fill="#05030f"/></g>;
+    case "crystal": { const pts = (k: number) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i - Math.PI / 2; return `${(Math.cos(a) * s * k).toFixed(2)},${(Math.sin(a) * s * k).toFixed(2)}`; }).join(" ");
+      return <g transform={`rotate(${angle % 60})`}>
+        <circle r={s * 2.2} fill={`url(#${uid}-glow1)`} opacity=".7"/>
+        <polygon points={pts(1.15)} fill="#7dd3fc" fillOpacity=".35" stroke="#e0f2fe" strokeWidth={s * .07}/>
+        <polygon points={pts(.72)} fill="#bae6fd" fillOpacity=".55" stroke="#f0f9ff" strokeOpacity=".8" strokeWidth={s * .05}/>
+        {Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i - Math.PI / 2; return <line key={i} x1={0} y1={0} x2={Math.cos(a) * s * 1.15} y2={Math.sin(a) * s * 1.15} stroke="#f0f9ff" strokeOpacity=".45" strokeWidth={s * .04}/>; })}
+        <path d={sparkle(s * .9)} fill="#fff" className="gx-twinkle" style={{ ["--d" as string]: "2.2s" }}/></g>; }
+    case "aurora": return <g>
+      <circle r={s * 1.9} fill={`url(#${uid}-n4)`} opacity=".8" className="gx-breathe" style={{ ["--d" as string]: "6s" }}/>
+      <circle r={s} fill={`url(#${uid}-p${(b + 5) % HUE_BUCKETS})`}/>
+      <g className="gx-orbit" style={{ ["--d" as string]: "14s" }} fill="none" strokeLinecap="round">
+        <path d={`M${-s * 1.5} ${-s * .2} Q ${-s * .7} ${-s * 1.1} 0 ${-s * .45} T ${s * 1.5} ${-s * .35}`} stroke="#6ee7b7" strokeOpacity=".85" strokeWidth={s * .22}/>
+        <path d={`M${-s * 1.45} ${s * .3} Q ${-s * .5} ${-s * .4} ${s * .2} ${s * .15} T ${s * 1.45} ${s * .05}`} stroke="#f0abfc" strokeOpacity=".7" strokeWidth={s * .16}/>
+        <path d={`M${-s * 1.3} ${s * .7} Q 0 ${s * .2} ${s * 1.3} ${s * .6}`} stroke="#a5f3fc" strokeOpacity=".55" strokeWidth={s * .1}/></g></g>;
+    case "magnetar": return <g>
+      <circle r={s * 3.4} fill={`url(#${uid}-glow0)`} opacity=".55" className="gx-pulse"/>
+      <g className="gx-orbit" style={{ ["--d" as string]: "5s" }} fill="none" stroke="#a5b4fc" strokeWidth={s * .09}>
+        {[0, 60, 120].map(rot => <ellipse key={rot} rx={s * 2.4} ry={s * .9} transform={`rotate(${rot})`} strokeOpacity=".7"/>)}</g>
+      <g className="gx-orbit" style={{ ["--d" as string]: "2.4s" }}>
+        <path d={`M0 0 L${s * .45} ${-s * 5.5} L${-s * .45} ${-s * 5.5}Z`} fill={`url(#${uid}-beam)`} transform="rotate(90)"/>
+        <path d={`M0 0 L${s * .45} ${-s * 5.5} L${-s * .45} ${-s * 5.5}Z`} fill={`url(#${uid}-beam)`} transform="rotate(-90)"/></g>
+      <circle r={s * 1.3} fill={`url(#${uid}-glow0)`}/><circle r={s * .5} fill="#fff"/>
+      <circle r={s * .78} fill="none" stroke="#e0e7ff" strokeWidth={s * .08} className="gx-pulse"/></g>;
     case "blackhole": return <g transform={`rotate(${(angle % 40) - 20})`}>
       <ellipse rx={s * 2.4} ry={s * .75} fill={`url(#${uid}-disk)`}/>
       <circle r={s * 1.05} fill="none" stroke="#ffd9a0" strokeOpacity=".7" strokeWidth={s * .14}/>
@@ -93,7 +116,7 @@ export function BodyGlyph({ kind, s, hue, angle = 0, spin = 1 }: { kind: GalaxyK
 /** Little standalone icon of a kind (picker, legend, summary). */
 export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; size?: number; hue?: number }) {
   const uid = useId().replace(/:/g, "");
-  const s = kind === "supernova" ? 5.5 : kind === "quasar" ? 4.2 : kind === "wormhole" ? 7.5 : kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
+  const s = kind === "magnetar" ? 5 : kind === "aurora" ? 8 : kind === "crystal" ? 9 : kind === "supernova" ? 5.5 : kind === "quasar" ? 4.2 : kind === "wormhole" ? 7.5 : kind === "comet" ? 3 : kind === "pulsar" || kind === "binary" ? 4.6 : kind === "nebula" ? 9 : kind === "ringed" ? 8 : kind === "blackhole" ? 7 : kind === "star" ? 5.5 : 9;
   return <svg width={size} height={size} viewBox="-20 -20 40 40" aria-hidden="true" className="gx-icon">
     <DefsCtx.Provider value={uid}><GalaxyDefs uid={uid}/><g transform={kind === "comet" ? "translate(-11 6)" : undefined}><BodyGlyph kind={kind} s={s} hue={hue} angle={kind === "comet" ? -25 : 10}/></g></DefsCtx.Provider>
   </svg>;
@@ -103,7 +126,7 @@ export function KindIcon({ kind, size = 40, hue = 210 }: { kind: GalaxyKind; siz
 export function FormingBody({ kind, progress, lang, paused }: { kind: GalaxyKind; progress: number; lang: Language; paused?: boolean }) {
   const uid = "fb" + useId().replace(/:/g, "");
   const p = Math.min(1, Math.max(0, progress));
-  const s = kind === "supernova" ? 8 : kind === "quasar" ? 6 : kind === "wormhole" ? 11 : kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
+  const s = kind === "magnetar" ? 7 : kind === "aurora" ? 11 : kind === "crystal" ? 13 : kind === "supernova" ? 8 : kind === "quasar" ? 6 : kind === "wormhole" ? 11 : kind === "comet" ? 4 : kind === "pulsar" || kind === "binary" ? 6 : kind === "nebula" ? 12 : kind === "ringed" ? 10 : kind === "blackhole" ? 9 : kind === "star" ? 8 : 11;
   const C = 2 * Math.PI * 46;
   const dust = useMemo(() => { const r = rng(kind.length * 977); return Array.from({ length: 18 }, (_, i) => ({ a: r() * 360, d: 2.5 + r() * 3.5, delay: -r() * 6, size: .6 + r() * 1.2, i })); }, [kind]);
   return <div className={`fb ${paused ? "paused" : ""} ${p >= 1 ? "done" : ""}`} style={{ ["--fp" as string]: p }} aria-label={lang === "ar" ? `يتشكّل: ${kindInfo(kind).ar}` : `Forming: ${kindInfo(kind).en}`}>
@@ -295,11 +318,17 @@ export function GalaxyPage({ lang, level, signedIn, premium = false }: { lang: L
     <section className="glass-panel">
       <h3 className="panel-h"><Sparkles size={16}/>{ar ? "أجرام المجرة" : "Celestial bodies"}</h3>
       <p className="muted small">{ar ? "اختر نوع الجرم من صفحة التركيز قبل أن تبدأ. كلما ارتفع مستواك فُتحت أجرام أندر." : "Pick the kind of body on the Focus page before you start. Rarer bodies unlock as your level rises."}</p>
-      <div className="gx-legend">{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <div key={k.id} className={`gx-kind ${open ? "" : "locked"} ${k.premium ? "prem" : ""}`}>
+      <div className="gx-legend">{PICKABLE_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <div key={k.id} className={`gx-kind ${open ? "" : "locked"} ${k.premium ? "prem" : ""}`}>
         <KindIcon kind={k.id} size={54}/>
         <div><b>{k[lang]}{k.premium && <span className="prem-tag"><Crown size={10}/>{ar ? "مميز" : "Premium"}</span>}</b><small>{open || k.premium ? (ar ? k.descAr : k.descEn) : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}</small></div>
         {open ? <span className="gx-count">{(counts[k.id] || 0).toLocaleString(ar ? "ar-EG" : "en-US")}</span> : k.premium ? <Crown size={15}/> : <Lock size={15}/>}
       </div>; })}</div>
+      <h3 className="panel-h gx-earned-h"><Trophy size={16}/>{ar ? "أجرام تُكتسب بالإنجاز" : "Earned by achievement"}</h3>
+      <p className="muted small">{ar ? "لا تُختار — تحصل على واحد تلقائياً في كل مرة تحقق الهدف." : "These can't be picked — you get one automatically every time you hit the goal."}</p>
+      <div className="gx-legend">{EARNED_KINDS.map(k => { const have = counts[k.id] || 0; return <div key={k.id} className={`gx-kind earned ${k.id === "magnetar" ? "legend" : ""} ${have ? "" : "locked"}`}>
+        <KindIcon kind={k.id} size={54}/>
+        <div><b>{k[lang]}</b><small>{ar ? k.earned!.ar : k.earned!.en}</small></div>
+        <span className="gx-count">{have.toLocaleString(ar ? "ar-EG" : "en-US")}</span></div>; })}</div>
       {next && <p className="gx-next"><Lock size={13}/>{ar ? `التالي: ${next.ar} في المستوى ${next.level}` : `Next: ${next.en} at level ${next.level}`}</p>}
     </section>
   </div>;
@@ -319,7 +348,7 @@ export function GalaxyMini({ lang, username, enabled = true }: { lang: Language;
 export function KindPicker({ lang, level, value, onChange, premium = false }: { lang: Language; level: number; value: GalaxyKind; onChange: (k: GalaxyKind) => void; premium?: boolean }) {
   const ar = lang === "ar";
   return <div className="gx-picker"><span>{ar ? "ماذا ستضيف لمجرتك؟" : "What will this session become?"}</span>
-    <div role="radiogroup" aria-label={ar ? "نوع الجرم" : "Body kind"}>{GALAXY_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <button key={k.id} role="radio" aria-checked={value === k.id} disabled={!open}
+    <div role="radiogroup" aria-label={ar ? "نوع الجرم" : "Body kind"}>{PICKABLE_KINDS.map(k => { const open = isKindUnlocked(k.id, level, premium); return <button key={k.id} role="radio" aria-checked={value === k.id} disabled={!open}
       className={`${value === k.id ? "on" : ""} ${k.premium ? "prem" : ""}`} onClick={() => onChange(k.id)}
       title={open ? k[lang] : k.premium ? (ar ? "للمشتركين المميزين" : "Premium only") : (ar ? `يُفتح في المستوى ${k.level}` : `Unlocks at level ${k.level}`)}>
       <KindIcon kind={k.id} size={34}/>{open ? <small>{k[lang]}</small> : k.premium ? <small className="gx-lock"><Crown size={10}/>{ar ? "مميز" : "Pro"}</small> : <small className="gx-lock"><Lock size={10}/>{k.level}</small>}</button>; })}</div></div>;
