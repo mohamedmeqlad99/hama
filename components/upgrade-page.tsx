@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, Check, Clock3, Copy, Crown, ImageIcon, Orbit, Send, X } from "lucide-react";
+import { Ban, BarChart3, Check, Clock3, Copy, Crown, ImageIcon, Orbit, Send, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { BillingConfig, cancelPremiumRequest, getBillingConfig, myPremiumRequests, PayMethod, PremiumPlan, PremiumRequest, requestPremium } from "@/lib/billing-data";
@@ -36,7 +36,10 @@ export function UpgradePage({ lang, userId, premium, premiumUntil }: { lang: Lan
   }, [userId, version, ar]);
 
   if (!userId) return <div className="game-page"><SignInRequired lang={lang}/></div>;
-  const price = config ? (plan === "monthly" ? config.monthly_price : config.yearly_price) : 0;
+  const priceOf = (p: PremiumPlan) => !config ? 0 : p === "monthly" ? config.monthly_price : p === "yearly" ? config.yearly_price : config.lifetime_price;
+  const price = priceOf(plan);
+  const plans: PremiumPlan[] = config && config.lifetime_price > 0 ? ["monthly", "yearly", "lifetime"] : ["monthly", "yearly"];
+  const planName = (p: PremiumPlan) => p === "monthly" ? (ar ? "شهري" : "Monthly") : p === "yearly" ? (ar ? "سنوي" : "Yearly") : (ar ? "للأبد" : "Forever");
   const money = (v: number) => `${v.toLocaleString(ar ? "ar-EG" : "en-US")} ${config?.currency || "EGP"}`;
   const pending = requests?.find(r => r.status === "pending") || null;
   const methods = (["instapay", "wallet", "bank"] as const).filter(m => config && config[m].trim());
@@ -69,7 +72,8 @@ export function UpgradePage({ lang, userId, premium, premiumUntil }: { lang: Lan
       {[{ i: Orbit, t: ar ? "أجرام مميزة" : "Premium galaxy bodies", d: ar ? "مستعر أعظم، كوازار، ثقب دودي" : "Supernova, quasar and wormhole" },
         { i: BarChart3, t: ar ? "التحليلات" : "Insights", d: ar ? "تقارير، أفضل ساعاتك، وقتك على كل مهمة، CSV" : "Reports, best hours, time per task, CSV" },
         { i: ImageIcon, t: ar ? "تصاميم مشاركة" : "Share designs", d: ar ? "بسيط وقصة 9:16" : "Minimal and Story 9:16" },
-        { i: Crown, t: ar ? "شارة مميزة" : "Premium badge", d: ar ? "بجانب اسمك في كل مكان" : "Next to your name everywhere" }].map(p =>
+        { i: Crown, t: ar ? "شارة مميزة" : "Premium badge", d: ar ? "بجانب اسمك في كل مكان" : "Next to your name everywhere" },
+        { i: Ban, t: ar ? "بلا إعلانات" : "No ads", d: ar ? "تجربة تركيز نظيفة بلا أي إعلانات" : "A clean focus experience, ad-free" }].map(p =>
         <div key={p.t}><p.i size={18}/><b>{p.t}</b><small>{p.d}</small></div>)}
     </section>
 
@@ -77,8 +81,9 @@ export function UpgradePage({ lang, userId, premium, premiumUntil }: { lang: Lan
       ? <div className="game-empty"><Clock3 size={26}/><h3>{ar ? "الدفع غير متاح بعد" : "Payments aren't open yet"}</h3><p>{ar ? "سيُتاح الاشتراك المميز قريباً." : "Premium will be available soon."}</p></div>
       : <section className="glass-panel upgrade-form">
         <h3 className="panel-h">1 · {ar ? "اختر خطتك" : "Choose a plan"}</h3>
-        <div className="plan-pick">{(["monthly", "yearly"] as PremiumPlan[]).map(p => <button key={p} className={plan === p ? "on" : ""} onClick={() => setPlan(p)}>
-          <b>{p === "monthly" ? (ar ? "شهري" : "Monthly") : (ar ? "سنوي" : "Yearly")}</b><span>{money(p === "monthly" ? config.monthly_price : config.yearly_price)}</span>
+        <div className={`plan-pick n${plans.length}`}>{plans.map(p => <button key={p} className={`${plan === p ? "on" : ""} ${p === "lifetime" ? "forever" : ""}`} onClick={() => setPlan(p)}>
+          <b>{planName(p)}</b><span>{money(priceOf(p))}</span><em>{p === "monthly" ? (ar ? "كل شهر" : "per month") : p === "yearly" ? (ar ? "كل سنة" : "per year") : (ar ? "دفعة واحدة، بلا تجديد" : "one payment, never renew")}</em>
+          {p === "lifetime" && <small>{ar ? "للأبد" : "Forever"}</small>}
           {p === "yearly" && config.monthly_price * 12 > config.yearly_price && <small>{ar ? `وفّر ${Math.round((1 - config.yearly_price / (config.monthly_price * 12)) * 100)}٪` : `Save ${Math.round((1 - config.yearly_price / (config.monthly_price * 12)) * 100)}%`}</small>}</button>)}</div>
 
         <h3 className="panel-h">2 · {ar ? `حوّل ${money(price)}` : `Send ${money(price)}`}</h3>
@@ -101,7 +106,7 @@ export function UpgradePage({ lang, userId, premium, premiumUntil }: { lang: Lan
     {!!requests?.length && <section className="glass-panel">
       <h3 className="panel-h">{ar ? "طلباتك" : "Your requests"}</h3>
       <ul className="my-requests">{requests.map(r => <li key={r.id} className={r.status}>
-        <div><b>{r.plan === "monthly" ? (ar ? "شهري" : "Monthly") : (ar ? "سنوي" : "Yearly")} · {money(r.amount)}</b>
+        <div><b>{planName(r.plan)} · {money(r.amount)}</b>
           <small>{METHOD_LABEL[r.method][lang]} · <bdi>{r.reference}</bdi> · {new Date(r.created_at).toLocaleDateString(ar ? "ar" : "en")}</small>
           {r.admin_note && <small className="req-note">{r.admin_note}</small>}</div>
         <span className={`chip req-${r.status}`}>{STATUS_LABEL[r.status][lang]}</span>
