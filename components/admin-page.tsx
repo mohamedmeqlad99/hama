@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, Ban, Clock3, Crown, Eye, EyeOff, Flame, MessageSquare, RefreshCw, Search, Shield, Trash2, UserCheck, UserPlus, Users } from "lucide-react";
+import { Activity, Ban, Clock3, Crown, Gem, Eye, EyeOff, Flame, MessageSquare, RefreshCw, Search, Shield, Trash2, UserCheck, UserPlus, Users } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/lib/supabase";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
 import {
   AdminAction, adminDeleteGroup, adminDeleteMessage, AdminGroup, adminGroups, AdminMessage, adminMessages, adminOverview, adminRecentActions,
-  adminSetAdmin, adminSetLeaderboardHidden, adminSetSuspended, AdminUser, adminUsers, Overview,
+  adminSetAdmin, adminSetLeaderboardHidden, adminSetPremium, adminSetSuspended, AdminUser, adminUsers, Overview,
 } from "@/lib/admin-data";
 import { Avatar, ProfileLink } from "@/components/game-ui";
 
@@ -125,13 +125,14 @@ function UsersTab({ lang }: { lang: Language }) {
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [premiumCount, setPremiumCount] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const id = setTimeout(() => adminUsers(supabase!, query, PAGE, 0).then(r => { if (active) { setUsers(r.users); setTotal(r.total); setError(""); } })
+    const id = setTimeout(() => adminUsers(supabase!, query, PAGE, 0).then(r => { if (active) { setUsers(r.users); setTotal(r.total); setPremiumCount(r.premium || 0); setError(""); } })
       .catch(e => { if (active) setError(errText(ar, e)); }), 250);
     return () => { active = false; clearTimeout(id); };
   }, [query, ar, version]);
@@ -147,6 +148,17 @@ function UsersTab({ lang }: { lang: Language }) {
     if (reason === null) return;
     void act(u.id, () => adminSetSuspended(supabase!, u.id, true, reason));
   };
+  const togglePremium = (u: AdminUser) => {
+    if (u.is_premium) {
+      if (window.confirm(ar ? "إزالة الاشتراك المميز؟" : "Remove premium?")) void act(u.id, () => adminSetPremium(supabase!, u.id, false));
+      return;
+    }
+    const raw = window.prompt(ar ? "عدد أيام الاشتراك المميز (اتركه فارغاً لاشتراك دائم):" : "Premium for how many days? (leave empty for no end date)", "30");
+    if (raw === null) return;
+    const days = raw.trim() ? Math.round(Number(raw)) : null;
+    if (days !== null && (!Number.isFinite(days) || days < 1 || days > 3650)) { setError(ar ? "أدخل عدداً بين 1 و3650." : "Enter a number between 1 and 3650."); return; }
+    void act(u.id, () => adminSetPremium(supabase!, u.id, true, days));
+  };
   const toggleAdmin = (u: AdminUser) => {
     if (!window.confirm(u.is_admin ? (ar ? "إزالة صلاحية المشرف؟" : "Remove admin rights?") : (ar ? "منح صلاحية المشرف الكاملة لهذا الحساب؟" : "Give this account full admin rights?"))) return;
     void act(u.id, () => adminSetAdmin(supabase!, u.id, !u.is_admin));
@@ -155,7 +167,7 @@ function UsersTab({ lang }: { lang: Language }) {
   return <section className="glass-panel">
     <div className="admin-toolbar">
       <label className="search-field"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={ar ? "ابحث بالبريد أو اسم المستخدم" : "Search email or username"} aria-label={ar ? "بحث" : "Search"}/></label>
-      <span className="muted small">{ar ? `${n(total, ar)} مستخدم` : `${total} users`}</span>
+      <span className="muted small">{ar ? `${n(total, ar)} مستخدم · ${n(premiumCount, ar)} مميز` : `${total} users · ${premiumCount} premium`}</span>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="admin-table-wrap"><table className="admin-table">
@@ -164,6 +176,7 @@ function UsersTab({ lang }: { lang: Language }) {
         <td><ProfileLink username={u.username} className="admin-user"><Avatar path={u.avatar_path} glyph={u.avatar} name={u.username || u.email} size={32}/>
           <span><b>{u.display_name || u.username || (ar ? "بلا اسم" : "No name")}</b><small><bdi>{u.username ? `@${u.username}` : "—"}</bdi></small></span></ProfileLink>
           <div className="admin-badges">{u.is_admin && <span className="chip focusing"><Shield size={11}/>{ar ? "مشرف" : "Admin"}</span>}
+            {u.is_premium && <span className="chip premium" title={u.premium_until ? date(u.premium_until, ar) : ""}><Crown size={11}/>{ar ? "مميز" : "Premium"}{u.premium_until ? ` · ${date(u.premium_until, ar)}` : ""}</span>}
             {u.suspended && <span className="chip danger" title={u.suspended_reason || ""}><Ban size={11}/>{ar ? "موقوف" : "Suspended"}</span>}
             {u.leaderboard_visibility === "hidden" && <span className="chip"><EyeOff size={11}/>{ar ? "مخفي" : "Hidden"}</span>}
             {(u.providers || []).filter(p => p !== "email").map(p => <span key={p} className="chip">{p}</span>)}</div></td>
@@ -174,6 +187,7 @@ function UsersTab({ lang }: { lang: Language }) {
           <button className={u.suspended ? "btn-ghost" : "btn-danger"} disabled={busy === u.id} onClick={() => suspend(u)}>{u.suspended ? <><UserCheck size={13}/>{ar ? "إلغاء الإيقاف" : "Unsuspend"}</> : <><Ban size={13}/>{ar ? "إيقاف" : "Suspend"}</>}</button>
           <button className="btn-ghost" disabled={busy === u.id} onClick={() => void act(u.id, () => adminSetLeaderboardHidden(supabase!, u.id, u.leaderboard_visibility !== "hidden"))}>
             {u.leaderboard_visibility === "hidden" ? <><Eye size={13}/>{ar ? "إظهار في الترتيب" : "Show in ranks"}</> : <><EyeOff size={13}/>{ar ? "إخفاء من الترتيب" : "Hide from ranks"}</>}</button>
+          <button className="btn-ghost" disabled={busy === u.id} onClick={() => togglePremium(u)}><Gem size={13}/>{u.is_premium ? (ar ? "إزالة المميز" : "Remove premium") : (ar ? "منح المميز" : "Give premium")}</button>
           <button className="btn-ghost subtle" disabled={busy === u.id} onClick={() => toggleAdmin(u)}><Shield size={13}/>{u.is_admin ? (ar ? "إزالة المشرف" : "Remove admin") : (ar ? "جعله مشرفاً" : "Make admin")}</button>
         </div></td>
       </tr>)}</tbody>
@@ -240,7 +254,7 @@ function MessagesTab({ lang }: { lang: Language }) {
 const ACTION_LABEL: Record<string, { ar: string; en: string }> = {
   suspend: { ar: "إيقاف", en: "Suspended" }, unsuspend: { ar: "إلغاء إيقاف", en: "Unsuspended" }, grant_admin: { ar: "منح صلاحية مشرف", en: "Granted admin" },
   revoke_admin: { ar: "إزالة صلاحية مشرف", en: "Removed admin" }, hide_leaderboard: { ar: "إخفاء من الترتيب", en: "Hid from leaderboards" },
-  show_leaderboard: { ar: "إظهار في الترتيب", en: "Showed on leaderboards" }, delete_group: { ar: "حذف مجموعة", en: "Deleted group" }, delete_message: { ar: "حذف رسالة", en: "Deleted message" },
+  show_leaderboard: { ar: "إظهار في الترتيب", en: "Showed on leaderboards" }, grant_premium: { ar: "منح المميز", en: "Granted premium" }, revoke_premium: { ar: "إزالة المميز", en: "Removed premium" }, delete_group: { ar: "حذف مجموعة", en: "Deleted group" }, delete_message: { ar: "حذف رسالة", en: "Deleted message" },
 };
 
 function LogTab({ lang }: { lang: Language }) {
