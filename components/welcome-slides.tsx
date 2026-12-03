@@ -46,7 +46,7 @@ const SLIDES: Slide[] = [
     visual: () => <div className="ws-kinds premium">{(["supernova", "quasar", "wormhole"] as const).map((k, i) => <span key={k} style={{ ["--i" as string]: i }}><KindIcon kind={k} size={96}/></span>)}</div> },
 ];
 
-const INTERVAL = 6000;
+const INTERVAL = 2000;
 
 export function WelcomeSlides({ lang }: { lang: Language }) {
   const ar = lang === "ar";
