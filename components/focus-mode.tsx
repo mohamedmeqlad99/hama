@@ -19,7 +19,7 @@ import { ShareCardDialog } from "@/components/share-card";
 export interface CompletionResult {
   xp: number; level: number; previous_level: number; total_xp: number; streak: number;
   achievements: string[]; task_id: string | null; task_sessions: number; today_seconds: number;
-  duration_seconds: number; stage: number; previous_stage: number;
+  duration_seconds: number;
   events?: import("@/lib/progression-data").RewardEvent[]; previous_total_xp?: number;
 }
 export interface Completion { duration: number; taskId: string | null; result: CompletionResult | null; pending: boolean; failed: boolean; local?: boolean }

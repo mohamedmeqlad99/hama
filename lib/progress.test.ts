@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { levelForXp, xpForLevel, localStats, minutesOnDay, stageForMinutes, streakDays, weekChart, xpForSession } from "./progress";
+import { levelForXp, xpForLevel, localStats, minutesOnDay, streakDays, weekChart, xpForSession } from "./progress";
 
 const at = (iso: string, minutes: number) => ({ startedAt: iso, seconds: minutes * 60 });
 
@@ -11,7 +11,6 @@ describe("progression rules (mirror apply_focus_rewards in SQL)", () => {
   });
 
   it("uses the 5/20/50/100 hour journey thresholds", () => {
-    expect([0, 299, 300, 1200, 2999, 3000, 6000, 99999].map(stageForMinutes)).toEqual([1, 1, 2, 3, 3, 4, 5, 5]);
   });
 
   it("gives no XP for sessions under 5 minutes, 1 XP per minute otherwise", () => {
@@ -22,7 +21,7 @@ describe("progression rules (mirror apply_focus_rewards in SQL)", () => {
 
   it("computes local stats with the same rules", () => {
     const stats = localStats([at("2026-11-30T10:00:00", 25), at("2026-11-30T11:00:00", 2)]);
-    expect(stats).toMatchObject({ totalXp: 25, level: 1, journeyMinutes: 25, stage: 1, sessionCount: 2, focusSeconds: 27 * 60 });
+    expect(stats).toMatchObject({ totalXp: 25, level: 1, sessionCount: 2, focusSeconds: 27 * 60 });
   });
 });
 

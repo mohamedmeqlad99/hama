@@ -2,16 +2,12 @@
 // (xp_for_level, level_for_xp, focus XP) so local mode and the server agree.
 
 export const MIN_REWARDED_SECONDS = 300;
-/** Journey stage thresholds in focus minutes: 5h, 20h, 50h, 100h. */
-export const STAGE_MINUTES = [0, 300, 1200, 3000, 6000] as const;
 
 export interface SessionRecord { startedAt: string; seconds: number }
 
 export interface Stats {
   totalXp: number;
   level: number;
-  journeyMinutes: number;
-  stage: number;
   sessionCount: number;
   focusSeconds: number;
   sessions: SessionRecord[];
@@ -28,20 +24,13 @@ export function levelForXp(xp: number) {
   return level;
 }
 
-export function stageForMinutes(minutes: number) {
-  let stage = 1;
-  STAGE_MINUTES.forEach((threshold, index) => { if (minutes >= threshold) stage = index + 1; });
-  return stage;
-}
-
 export const xpForSession = (seconds: number) => seconds < MIN_REWARDED_SECONDS ? 0 : Math.max(1, Math.floor(seconds / 60));
 
 /** Stats for local mode (no Supabase): the same rules applied to browser-stored sessions. */
 export function localStats(sessions: SessionRecord[]): Stats {
   const totalXp = sessions.reduce((sum, s) => sum + xpForSession(s.seconds), 0);
-  const journeyMinutes = sessions.reduce((sum, s) => sum + (s.seconds >= MIN_REWARDED_SECONDS ? Math.floor(s.seconds / 60) : 0), 0);
   return {
-    totalXp, level: levelForXp(totalXp), journeyMinutes, stage: stageForMinutes(journeyMinutes),
+    totalXp, level: levelForXp(totalXp),
     sessionCount: sessions.length, focusSeconds: sessions.reduce((sum, s) => sum + s.seconds, 0), sessions,
   };
 }

@@ -49,7 +49,7 @@ const toResult=(data:Record<string,unknown>):CompletionResult|null=>data.already
   xp:Number(data.xp||0),level:Number(data.level||1),previous_level:Number(data.previous_level||data.level||1),total_xp:Number(data.total_xp||0),
   streak:Number(data.streak||0),achievements:Array.isArray(data.achievements)?data.achievements as string[]:[],task_id:(data.task_id as string)||null,
   task_sessions:Number(data.task_sessions||0),today_seconds:Number(data.today_seconds||0),duration_seconds:Number(data.duration_seconds||0),
-  stage:Number(data.stage||1),previous_stage:Number(data.previous_stage||data.stage||1),
+  
   events:Array.isArray(data.events)?(data.events as RewardEvent[]):[],previous_total_xp:Number(data.previous_total_xp||0),
 });
 
@@ -235,7 +235,7 @@ export default function EvolvedApp(){
         const sessions=[{startedAt:new Date(Date.now()-duration*1000).toISOString(),seconds:duration},...localSessions];
         const after=localStats(sessions);
         setLocalSessions(sessions);
-        setCompletion({duration,taskId,pending:false,failed:false,local:true,result:{xp:after.totalXp-before.totalXp,level:after.level,previous_level:before.level,total_xp:after.totalXp,streak:streakDays(sessions),achievements:[],task_id:taskId,task_sessions:0,today_seconds:minutesOnDay(sessions,new Date())*60,duration_seconds:duration,stage:after.stage,previous_stage:before.stage}});
+        setCompletion({duration,taskId,pending:false,failed:false,local:true,result:{xp:after.totalXp-before.totalXp,level:after.level,previous_level:before.level,total_xp:after.totalXp,streak:streakDays(sessions),achievements:[],task_id:taskId,task_sessions:0,today_seconds:minutesOnDay(sessions,new Date())*60,duration_seconds:duration}});
         return;
       }
       if(!userId||!sessionId){setCompletion({duration,taskId,pending:false,failed:true,result:null});return}

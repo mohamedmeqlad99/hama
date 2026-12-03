@@ -114,9 +114,3 @@ export function SignInRequired({ lang }: { lang: Language }) {
 export const displayName = (p: { display_name?: string | null; username?: string | null } | null | undefined, ar: boolean) =>
   p?.display_name || p?.username || (ar ? "مستكشف" : "Explorer");
 
-export const STAGE_NAMES = { ar: ["المخيم الأول", "مدرسة صغيرة", "القرية", "المكتبة", "المدينة"], en: ["First Camp", "Small School", "Village", "Library", "City"] };
-
-export function WorldMini({ lang, level, stage }: { lang: Language; level: number; stage: number }) {
-  const ar = lang === "ar";
-  return <div className={`world-mini stage-${stage}`}><div className="world-head"><div><p>{ar ? "رحلتك" : "Your journey"}</p><h3>{STAGE_NAMES[lang][stage - 1]}</h3></div><span>{ar ? "مستوى" : "Lv."} {level}</span></div><div className="mini-island"><div className="island-glow"/><div className="house"><i/><b/></div><div className="path"><i/><i/><i/></div><div className="tree a"/><div className="tree b"/><div className="camp"><i/></div></div></div>;
-}
