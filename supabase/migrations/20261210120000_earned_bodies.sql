@@ -96,5 +96,5 @@ revoke all on function public.galaxy_on_session_complete() from public, anon, au
 insert into public.galaxy_bodies (user_id, kind, minutes, created_at, award_key)
 select s.user_id, 'crystal', s.duration_seconds / 60, coalesce(s.ended_at, s.started_at), 'crystal:' || s.id
 from public.focus_sessions s
-where s.status = 'completed' and s.session_type = 'focus' and s.duration_seconds >= 3600
+where s.status = 'completed' and s.session_type = 'focus' and s.duration_seconds >= 7200
 on conflict (award_key) do nothing;
