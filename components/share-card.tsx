@@ -11,7 +11,7 @@ import { GalaxyBody } from "@/lib/galaxy";
 // next to the user's own galaxy. Drawn on a canvas in the browser.
 
 export const CARD_W = 1200, CARD_H = 675;
-export const SITE = "hama-alpha-two.vercel.app";
+export const SITE = "hamma.site";
 
 export interface ShareStats {
   seconds: number; sessions: number; xp: number; streak: number; level: number;
