@@ -1362,7 +1362,7 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .ws-controls { position: absolute; bottom: 36px; inset-inline: 48px; display: flex; align-items: center; gap: 14px; }
 .ws-controls > button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #eef1fb; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); }
 .ws-controls > button:hover { background: rgba(255, 255, 255, .16); }
-.ws-dots { display: flex; gap: 8px; flex: 1; }
+.ws-dots { display: flex; gap: 8px; flex: 1; justify-content: center; }
 .ws-dots button { position: relative; flex: 1; max-width: 64px; height: 8px; padding: 0; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .18); border: 0; }
 .ws-dots button.on { background: rgba(255, 255, 255, .3); }
 .ws-dots button i { position: absolute; inset: 0; background: #f3c36b; transform-origin: left; animation: ws-progress linear forwards; }
