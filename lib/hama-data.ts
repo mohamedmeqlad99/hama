@@ -4,7 +4,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { levelForXp, SessionRecord, Stats } from "./progress";
 
-export interface Task { id: string; title: string; priority: "low" | "medium" | "high"; done: boolean; completedAt: string | null }
+export interface Task { id: string; title: string; priority: "low" | "medium" | "high"; done: boolean; completedAt: string | null;
+  description?: string | null; dueAt?: string | null; estimate?: number; categoryId?: string | null; createdAt?: string }
+export interface TaskCategory { id: string; name: string; color: string | null }
+export interface TaskPatch { title?: string; description?: string | null; priority?: Task["priority"]; dueAt?: string | null; estimate?: number; categoryId?: string | null }
 export interface GroupSummary { id: string; name: string; description: string; category: string; is_public: boolean; member_count: number; focusing_count: number; is_member: boolean; is_owner: boolean; invite_code: string | null }
 export type RoomStatus = "idle" | "focusing" | "break" | "offline";
 export interface RoomMember { user_id: string; username: string | null; display_name: string | null; avatar: string | null; avatar_path: string | null; role: string; status: RoomStatus; today_seconds: number | null; frame: string | null; effect: string | null }
@@ -46,23 +49,69 @@ export async function completeFocusSession(client: SupabaseClient, sessionId: st
   return (data || {}) as Record<string, unknown>;
 }
 
-const toTask = (row: { id: string; title: string; priority: Task["priority"]; completed: boolean; completed_at: string | null }): Task =>
-  ({ id: row.id, title: row.title, priority: row.priority, done: row.completed, completedAt: row.completed_at });
+const TASK_COLUMNS = "id,title,priority,completed,completed_at,description,due_at,estimated_sessions,category_id,created_at";
+type TaskRow = { id: string; title: string; priority: Task["priority"]; completed: boolean; completed_at: string | null; description?: string | null;
+  due_at?: string | null; estimated_sessions?: number | null; category_id?: string | null; created_at?: string };
+const toTask = (row: TaskRow): Task => ({ id: row.id, title: row.title, priority: row.priority, done: row.completed, completedAt: row.completed_at,
+  description: row.description ?? null, dueAt: row.due_at ?? null, estimate: row.estimated_sessions ?? 1, categoryId: row.category_id ?? null, createdAt: row.created_at });
 
 export async function fetchTasks(client: SupabaseClient, userId: string) {
-  const { data, error } = await client.from("tasks").select("id,title,priority,completed,completed_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(200);
+  const { data, error } = await client.from("tasks").select(TASK_COLUMNS).eq("user_id", userId).order("created_at", { ascending: false }).limit(300);
   if (error) throw error;
   return (data || []).map(toTask);
 }
 
-export async function insertTask(client: SupabaseClient, userId: string, title: string) {
-  const { data, error } = await client.from("tasks").insert({ user_id: userId, title }).select("id,title,priority,completed,completed_at").single();
+export async function insertTask(client: SupabaseClient, userId: string, title: string, patch: TaskPatch = {}) {
+  const { data, error } = await client.from("tasks").insert({ user_id: userId, title, ...patchToRow(patch) }).select(TASK_COLUMNS).single();
   if (error) throw error;
   return toTask(data);
 }
 
 export async function setTaskDone(client: SupabaseClient, id: string, done: boolean) {
   const { error } = await client.from("tasks").update({ completed: done, completed_at: done ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+
+const patchToRow = (p: TaskPatch) => {
+  const row: Record<string, unknown> = {};
+  if (p.title !== undefined) row.title = p.title;
+  if (p.description !== undefined) row.description = p.description;
+  if (p.priority !== undefined) row.priority = p.priority;
+  if (p.dueAt !== undefined) row.due_at = p.dueAt;
+  if (p.estimate !== undefined) row.estimated_sessions = p.estimate;
+  if (p.categoryId !== undefined) row.category_id = p.categoryId;
+  return row;
+};
+
+export async function updateTask(client: SupabaseClient, id: string, patch: TaskPatch) {
+  const { error } = await client.from("tasks").update({ ...patchToRow(patch), updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+
+/** Focus time and completed sessions per task (the user's own sessions). */
+export async function fetchTaskFocus(client: SupabaseClient, userId: string): Promise<Record<string, { seconds: number; sessions: number }>> {
+  const { data, error } = await client.from("focus_sessions").select("task_id,duration_seconds").eq("user_id", userId)
+    .eq("status", "completed").eq("session_type", "focus").not("task_id", "is", null).limit(5000);
+  if (error) throw error;
+  const out: Record<string, { seconds: number; sessions: number }> = {};
+  for (const r of data || []) { const k = r.task_id as string; out[k] ??= { seconds: 0, sessions: 0 }; out[k].seconds += Number(r.duration_seconds) || 0; out[k].sessions += 1; }
+  return out;
+}
+
+export async function fetchCategories(client: SupabaseClient, userId: string): Promise<TaskCategory[]> {
+  const { data, error } = await client.from("task_categories").select("id,name,color").eq("user_id", userId).order("created_at").limit(50);
+  if (error) throw error;
+  return (data || []) as TaskCategory[];
+}
+export async function createCategory(client: SupabaseClient, userId: string, name: string, color: string): Promise<TaskCategory> {
+  const { data, error } = await client.from("task_categories").insert({ user_id: userId, name, color }).select("id,name,color").single();
+  if (error) throw error;
+  return data as TaskCategory;
+}
+export async function deleteCategory(client: SupabaseClient, id: string) {
+  const { error: e1 } = await client.from("tasks").update({ category_id: null }).eq("category_id", id);
+  if (e1) throw e1;
+  const { error } = await client.from("task_categories").delete().eq("id", id);
   if (error) throw error;
 }
 
