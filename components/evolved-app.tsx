@@ -6,7 +6,7 @@ import { Language } from "@/lib/i18n";
 import { createTimerState, isFreshFocusStart, needsCompletionRecord, nextMode, pauseTimer, resetTimer, startTimer, tickTimer, TimerMode, TimerState, STORAGE_KEY } from "@/lib/timer";
 import { isValidUsername, readAuthRedirectError, resolveScreen, sanitizeUsername } from "@/lib/auth-flow";
 import { localStats, minutesOnDay, SessionRecord, Stats, streakDays, weekChart, xpForSession } from "@/lib/progress";
-import { cancelFocusSession, completeFocusSession, deleteTask, setSessionGalaxyKind, fetchStats, fetchTasks, insertTask, listGroups, setRoomPresence, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
+import { cancelFocusSession, completeFocusSession, createCategory, deleteCategory, deleteTask, fetchCategories, fetchTaskFocus, setSessionGalaxyKind, TaskCategory, TaskPatch, updateTask, fetchStats, fetchTasks, insertTask, listGroups, setRoomPresence, setTaskDone, startFocusSession, Task } from "@/lib/hama-data";
 import { autoStatusFor, getOpenRoom, setAutoStatus } from "@/lib/focus-presence";
 import { FullProfile, getMyProfile, incomingRequestCount, syncTimezone, touchLastSeen } from "@/lib/social-data";
 import { parseRoute, Route, routePath, sameRoute, View } from "@/lib/routes";
@@ -17,6 +17,7 @@ import { WelcomeSlides } from "@/components/welcome-slides";
 import { InstallApp } from "@/components/install-app";
 import { readGalaxyKind } from "@/lib/galaxy";
 import { UpgradePage } from "@/components/upgrade-page";
+import { TaskFocus, TasksPage } from "@/components/tasks-page";
 import { InsightsPage } from "@/components/insights-page";
 import { AdminPage } from "@/components/admin-page";
 import { AccountStatus, accountStatus, recordVisit } from "@/lib/admin-data";
@@ -27,7 +28,7 @@ import { Completion, CompletionResult, FocusMode, SessionSummary } from "@/compo
 import { Dashboard } from "@/components/dashboard";
 import { ProfilePage } from "@/components/profile-page";
 import { DiscoverPage, FriendsPage, LeaderboardPage } from "@/components/community-pages";
-import { Award, Ban, BarChart3, Check, Crown, ChevronRight, CirclePlus, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trash2, Trophy, UserRound, Users, X } from "lucide-react";
+import { Award, Ban, BarChart3, Check, Crown, ChevronRight, Compass, Flame, Home, Orbit, Languages, LogOut, Menu, Moon, Settings, Shield, Sun, Trophy, UserRound, Users, X } from "lucide-react";
 
 interface Profile { id:string; username:string|null; display_name:string|null; avatar:string; bio:string; is_public:boolean }
 interface SessionUser { id:string; email?:string }
@@ -272,6 +273,12 @@ export default function EvolvedApp(){
     setTimer({...createTimerState(durations.focus*60),completedFocusSessions:state.completedFocusSessions});
     if(routeRef.current.view!=="focus")go({view:"focus"});
   };
+  // "Focus on this": pick the task and open the setup screen (or return to a running session).
+  const focusOnTask=(task:Task)=>{
+    if(timer.status==="running"||timer.status==="paused"||timer.mode!=="focus"){enterFocus();return}
+    setFocusTaskId(task.id);
+    openFocusSetup(timer);
+  };
   const toggleTimer=()=>{
     if(timer.status==="running"){setTimer(pauseTimer(timer));return}
     // Outside Focus Mode, Space on an idle focus timer opens the setup instead of starting.
@@ -331,12 +338,38 @@ export default function EvolvedApp(){
   const tasks=backend?(remoteTasks&&remoteTasks.userId===userId?remoteTasks.tasks:[]):localTasks;
   const onOwnProfileChanged=useCallback((p:FullProfile)=>{if(userId)setMe({userId,profile:p})},[userId]);
 
+  // Focus time per task and the user's task lists, refreshed after each completed session.
+  const [taskExtras,setTaskExtras]=useState<{userId:string;focus:TaskFocus;categories:TaskCategory[]}|null>(null);
+  useEffect(()=>{
+    const client=supabase;
+    if(!client||!userId)return;
+    let current=true;
+    Promise.all([fetchTaskFocus(client,userId),fetchCategories(client,userId)])
+      .then(([focus,categories])=>{if(current)setTaskExtras({userId,focus,categories})}).catch(()=>undefined);
+    return()=>{current=false};
+  },[userId,statsVersion]);
+  const extras=taskExtras&&taskExtras.userId===userId?taskExtras:{focus:{},categories:[]};
   const updateRemoteTasks=(update:(tasks:Task[])=>Task[])=>setRemoteTasks(r=>r&&{...r,tasks:update(r.tasks)});
   const taskError=()=>setSyncError(ar?"تعذّر حفظ التغيير على المهمة.":"Couldn't save the task change.");
-  const addTask=(title:string)=>{
+  const addTask=(title:string,patch:TaskPatch={})=>{
     const clean=title.trim().slice(0,300);if(!clean)return;
-    if(!supabase||!userId){setLocalTasks(v=>[{id:crypto.randomUUID(),title:clean,priority:"medium",done:false,completedAt:null},...v]);return}
-    insertTask(supabase,userId,clean).then(task=>updateRemoteTasks(v=>[task,...v])).catch(taskError);
+    if(!supabase||!userId){setLocalTasks(v=>[{id:crypto.randomUUID(),title:clean,priority:"medium",done:false,completedAt:null,createdAt:new Date().toISOString(),estimate:1,...patch},...v]);return}
+    insertTask(supabase,userId,clean,patch).then(task=>updateRemoteTasks(v=>[task,...v])).catch(taskError);
+  };
+  const editTask=(task:Task,patch:TaskPatch)=>{
+    const apply=(v:Task[])=>v.map(t=>t.id===task.id?{...t,...patch}:t);
+    if(!supabase||!userId){setLocalTasks(apply);return}
+    updateRemoteTasks(apply);
+    updateTask(supabase,task.id,patch).catch(()=>{updateRemoteTasks(v=>v.map(t=>t.id===task.id?task:t));taskError()});
+  };
+  const addCategory=(name:string,color:string)=>{
+    if(!supabase||!userId)return;
+    const uid=userId;
+    createCategory(supabase,uid,name,color).then(c=>setTaskExtras(x=>x&&x.userId===uid?{...x,categories:[...x.categories,c]}:x)).catch(taskError);
+  };
+  const removeCategory=(id:string)=>{
+    if(!supabase||!userId)return;
+    deleteCategory(supabase,id).then(()=>{setTaskExtras(x=>x&&{...x,categories:x.categories.filter(c=>c.id!==id)});updateRemoteTasks(v=>v.map(t=>t.categoryId===id?{...t,categoryId:null}:t))}).catch(taskError);
   };
   const toggleTask=(task:Task)=>{
     const flip=(v:Task[])=>v.map(t=>t.id===task.id?{...t,done:!task.done,completedAt:task.done?null:new Date().toISOString()}:t);
@@ -412,7 +445,8 @@ export default function EvolvedApp(){
       <div className="view-stage" key={view+(route.username||"")}>
       {view==="home"&&<Dashboard lang={lang} me={myProfile} progress={myProgress} stats={shownStats} statsLoading={!stats} timer={timer} time={time} userId={userId} tasks={tasks} onAdd={addTask} onToggleTask={toggleTask} onEnterFocus={enterFocus}/>}
       {view==="world"&&<GalaxyPage lang={lang} level={shownStats.level} signedIn={!!userId} premium={!!account?.premium}/>}
-      {view==="tasks"&&<TasksView tasks={tasks} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} lang={lang}/>}
+      {view==="tasks"&&<TasksPage lang={lang} tasks={tasks} focus={extras.focus} categories={extras.categories} onAdd={addTask} onToggle={toggleTask} onRemove={removeTask} onUpdate={editTask}
+        onFocusTask={focusOnTask} onCreateCategory={backend&&userId?addCategory:undefined} onDeleteCategory={backend&&userId?removeCategory:undefined}/>}
       {view==="upgrade"&&<UpgradePage lang={lang} userId={userId} premium={!!account?.premium} premiumUntil={account?.premium_until??null}/>}
       {view==="insights"&&<InsightsPage lang={lang} userId={userId} premium={!!account?.premium}/>}
       {view==="admin"&&<AdminPage lang={lang} isAdmin={!!account?.admin}/>}
@@ -485,15 +519,7 @@ function Onboarding({lang,userId,onComplete}:{lang:Language;userId:string;onComp
  return <main className="onboarding"><div className="onboarding-card"><p className="auth-kicker">{ar?"خطوة أخيرة":"One final step"}</p><h1>{ar?"عرفنا بك":"Meet your character"}</h1><div className="avatar-picker">{["◉","◆","▲","✦","●","■"].map(item=> <button key={item} className={avatar===item?"selected":""} onClick={()=>setAvatar(item)} aria-pressed={avatar===item}>{item}</button>)}</div><label>{ar?"اسم المستخدم":"Username"}<input value={username} onChange={e=>setUsername(sanitizeUsername(e.target.value))} placeholder="hamafocus" maxLength={24} dir="ltr"/></label>{error&&<p className="auth-error" role="alert">{error}</p>}<p className="onboarding-note">{ar?"رحلتك تبدأ عند أول جلسة تركيز.":"Your journey begins with your first focus session."}</p><button className="primary-cta auth-submit" disabled={busy} onClick={submit}>{ar?"دخول إلى عالمي":"Enter my world"}<ChevronRight size={18}/></button></div></main>
 }
 
-const priorityLabel=(priority:Task["priority"],ar:boolean)=>({low:ar?"منخفضة":"Low",medium:ar?"متوسطة":"Medium",high:ar?"عالية":"High"})[priority];
 
-
-function TasksView({tasks,onAdd,onToggle,onRemove,lang}:{tasks:Task[];onAdd:(title:string)=>void;onToggle:(task:Task)=>void;onRemove:(task:Task)=>void;lang:Language}){const ar=lang=== "ar";const [title,setTitle]=useState("");const add=()=>{if(!title.trim())return;onAdd(title);setTitle("")};const open=tasks.filter(t=>!t.done),done=tasks.filter(t=>t.done);
- const row=(task:Task)=><div className={`task-v2 ${task.done?"done":""}`} key={task.id}><button onClick={()=>onToggle(task)} aria-pressed={task.done} aria-label={task.title}>{task.done&&<Check size={12}/>}</button><span>{task.title}</span><small className="muted">{priorityLabel(task.priority,ar)}</small><button className="task-remove" onClick={()=>onRemove(task)} aria-label={ar?"حذف":"Delete"}><Trash2 size={14}/></button></div>;
- return <div className="game-page"><header className="page-hero"><div><p>{ar?"خطط ليومك":"Plan your day"}</p><h1>{ar?"المهام":"Tasks"}</h1></div><span className="hero-count"><Check size={16}/>{done.length}/{tasks.length}</span></header>
- <div className="quick-add-v2 big"><CirclePlus size={18}/><input id="task-input" value={title} maxLength={300} onChange={e=>setTitle(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")add()}} placeholder={ar?"ما المهمة التالية؟ (اختصار N)":"What's next? (shortcut N)"} aria-label={ar?"مهمة جديدة":"New task"}/><button className="btn-glow" onClick={add}>{ar?"إضافة":"Add"}</button></div>
- {tasks.length?<><section className="glass-panel task-list-v2">{open.length?open.map(row):<p className="muted">{ar?"أنجزت كل شيء!":"All clear!"}</p>}</section>{done.length>0&&<section className="glass-panel task-list-v2 done-list"><h3 className="panel-h">{ar?"مُنجزة":"Completed"}</h3>{done.map(row)}</section>}</>
- :<div className="game-empty"><Check size={30}/><h3>{ar?"لا توجد مهام بعد":"No tasks yet"}</h3><p>{ar?"أضف مهمة ثم اخترها عند بدء جلسة تركيز.":"Add a task, then pick it when you start a focus session."}</p></div>}</div>}
 
 function SettingsView({premium,onUpgrade,signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{premium?:{until:string|null}|null;onUpgrade?:()=>void;signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
 <InstallApp lang={lang} className="settings-install"/>
