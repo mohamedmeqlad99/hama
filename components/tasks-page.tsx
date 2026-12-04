@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronDown, CirclePlus, Clock3, Flag, Pencil, Play, Plus, Tag, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, CirclePlus, Clock3, Flag, Pencil, Play, Plus, Star, Tag, Trash2, X } from "lucide-react";
 import { Language } from "@/lib/i18n";
 import { formatDuration } from "@/lib/progress";
 import { Task, TaskCategory, TaskPatch } from "@/lib/hama-data";
@@ -27,7 +27,10 @@ export function TasksPage({ lang, tasks, focus, categories, onAdd, onToggle, onR
 }) {
   const ar = lang === "ar";
   const [title, setTitle] = useState("");
-  const [quickDue, setQuickDue] = useState<0 | 1 | null>(null);
+  // Every option can be chosen while creating the task.
+  const [draft, setDraft] = useState<{ priority: Task["priority"]; dueAt: string | null; estimate: number; categoryId: string | null; note: string; showNote: boolean }>(
+    { priority: "medium", dueAt: null, estimate: 1, categoryId: null, note: "", showNote: false });
+  const setD = (p: Partial<typeof draft>) => setDraft(d => ({ ...d, ...p }));
   const [filter, setFilter] = useState<string>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -42,8 +45,9 @@ export function TasksPage({ lang, tasks, focus, categories, onAdd, onToggle, onR
 
   const add = () => {
     const clean = title.trim(); if (!clean) return;
-    onAdd(clean, { dueAt: quickDue === null ? null : dueInDays(quickDue), categoryId: filter !== "all" && filter !== "none" ? filter : null });
-    setTitle("");
+    const listFromFilter = filter !== "all" && filter !== "none" ? filter : null;
+    onAdd(clean, { priority: draft.priority, dueAt: draft.dueAt, estimate: draft.estimate, categoryId: draft.categoryId ?? listFromFilter, description: draft.note.trim() || null });
+    setTitle(""); setDraft({ priority: "medium", dueAt: null, estimate: 1, categoryId: null, note: "", showNote: false });
   };
 
   return <div className="game-page tasks-page">
@@ -55,15 +59,33 @@ export function TasksPage({ lang, tasks, focus, categories, onAdd, onToggle, onR
       </div>
     </header>
 
-    <div className="quick-add-v2 big task-add">
-      <CirclePlus size={18}/>
-      <input id="task-input" value={title} maxLength={300} onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") add(); }}
-        placeholder={ar ? "ما المهمة التالية؟ (اختصار N)" : "What's next? (shortcut N)"} aria-label={ar ? "مهمة جديدة" : "New task"}/>
-      <div className="task-add-due">
-        {([0, 1] as const).map(d => <button key={d} className={quickDue === d ? "on" : ""} onClick={() => setQuickDue(quickDue === d ? null : d)}>{d === 0 ? (ar ? "اليوم" : "Today") : (ar ? "غداً" : "Tomorrow")}</button>)}
+    <section className="glass-panel task-create">
+      <div className="quick-add-v2 big task-add">
+        <CirclePlus size={18}/>
+        <input id="task-input" value={title} maxLength={300} onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") add(); }}
+          placeholder={ar ? "ما المهمة التالية؟ (اختصار N)" : "What's next? (shortcut N)"} aria-label={ar ? "مهمة جديدة" : "New task"}/>
+        <button className="btn-glow" onClick={add}>{ar ? "إضافة" : "Add"}</button>
       </div>
-      <button className="btn-glow" onClick={add}>{ar ? "إضافة" : "Add"}</button>
-    </div>
+      <div className="task-create-opts">
+        <div className="tc-opt"><span><Flag size={12}/>{ar ? "الأولوية" : "Priority"}</span>
+          <div className="seg-tabs small">{(["high", "medium", "low"] as const).map(p => <button key={p} className={draft.priority === p ? "on" : ""} onClick={() => setD({ priority: p })}>{PRIORITY[p][lang]}</button>)}</div></div>
+        <div className="tc-opt"><span><CalendarDays size={12}/>{ar ? "الموعد" : "Due"}</span>
+          <div className="te-due">
+            <button className={draft.dueAt && dueBucket(draft.dueAt) === "today" ? "on" : ""} onClick={() => setD({ dueAt: dueBucket(draft.dueAt) === "today" ? null : dueInDays(0) })}>{ar ? "اليوم" : "Today"}</button>
+            <button className={draft.dueAt && dueBucket(draft.dueAt) === "tomorrow" ? "on" : ""} onClick={() => setD({ dueAt: dueBucket(draft.dueAt) === "tomorrow" ? null : dueInDays(1) })}>{ar ? "غداً" : "Tomorrow"}</button>
+            <input type="date" value={toDateInput(draft.dueAt)} onChange={e => setD({ dueAt: fromDateInput(e.target.value) })} aria-label={ar ? "تاريخ" : "Date"}/>
+            {draft.dueAt && <button onClick={() => setD({ dueAt: null })} aria-label={ar ? "بدون موعد" : "No date"}><X size={13}/></button>}
+          </div></div>
+        <div className="tc-opt"><span><Star size={12}/>{ar ? "الجلسات المتوقعة" : "Sessions"}</span>
+          <div className="te-stepper"><button onClick={() => setD({ estimate: Math.max(1, draft.estimate - 1) })} aria-label="-">−</button>
+            <b dir="ltr"><Star size={13} className="star-ic"/> {draft.estimate}</b><button onClick={() => setD({ estimate: Math.min(20, draft.estimate + 1) })} aria-label="+">+</button></div></div>
+        {categories.length > 0 && <div className="tc-opt"><span><Tag size={12}/>{ar ? "القائمة" : "List"}</span>
+          <select value={draft.categoryId ?? (filter !== "all" && filter !== "none" ? filter : "")} onChange={e => setD({ categoryId: e.target.value || null })}>
+            <option value="">{ar ? "بلا تصنيف" : "No list"}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
+        <button className={`tc-note-toggle ${draft.showNote ? "on" : ""}`} onClick={() => setD({ showNote: !draft.showNote })}><Pencil size={12}/>{ar ? "ملاحظات" : "Notes"}</button>
+      </div>
+      {draft.showNote && <textarea className="tc-note" value={draft.note} maxLength={1000} rows={2} onChange={e => setD({ note: e.target.value })} placeholder={ar ? "تفاصيل، روابط، خطوات…" : "Details, links, steps…"}/>}
+    </section>
 
     <div className="task-filters">
       <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>{ar ? "الكل" : "All"}</button>
@@ -109,7 +131,7 @@ function TaskRow({ t, lang, focus, cat, categories, open, onOpen, onToggle, onRe
           {t.priority !== "medium" && <span className={`tm-pri ${t.priority}`}><Flag size={11}/>{PRIORITY[t.priority][lang]}</span>}
           {t.dueAt && !t.done && <span className={`tm-due ${bucket}`}><CalendarDays size={11}/>{dueText(t.dueAt, bucket, ar)}</span>}
           {cat && <span className="tm-cat"><i style={{ background: cat.color || "#a78bfa" }}/>{cat.name}</span>}
-          {(est > 1 || doneSessions > 0) && <span className="tm-sessions" title={ar ? "الجلسات" : "Sessions"}>🍅 <b dir="ltr">{doneSessions}/{est}</b></span>}
+          {(est > 1 || doneSessions > 0) && <span className="tm-sessions" title={ar ? "الجلسات" : "Sessions"}><Star size={11} className="star-ic"/><b dir="ltr">{doneSessions}/{est}</b></span>}
           {focus && focus.seconds > 0 && <span className="tm-time"><Clock3 size={11}/>{formatDuration(focus.seconds, lang)}</span>}
           {t.description && <span className="tm-note"><Pencil size={10}/></span>}
         </span>
@@ -144,7 +166,7 @@ function TaskEditor({ t, lang, categories, onUpdate, onRemove, onClose }: {
       </div></div>
     <div className="te-row"><span>{ar ? "الجلسات المتوقعة" : "Estimated sessions"}</span>
       <div className="te-stepper"><button onClick={() => save({ estimate: Math.max(1, (t.estimate || 1) - 1) })} aria-label="-">−</button>
-        <b dir="ltr">🍅 {t.estimate || 1}</b><button onClick={() => save({ estimate: Math.min(20, (t.estimate || 1) + 1) })} aria-label="+">+</button></div></div>
+        <b dir="ltr"><Star size={13} className="star-ic"/> {t.estimate || 1}</b><button onClick={() => save({ estimate: Math.min(20, (t.estimate || 1) + 1) })} aria-label="+">+</button></div></div>
     {categories.length > 0 && <div className="te-row"><span><Tag size={12}/> {ar ? "القائمة" : "List"}</span>
       <select value={t.categoryId || ""} onChange={e => save({ categoryId: e.target.value || null })}>
         <option value="">{ar ? "بلا تصنيف" : "No list"}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
