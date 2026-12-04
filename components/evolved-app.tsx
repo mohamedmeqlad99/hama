@@ -267,9 +267,22 @@ export default function EvolvedApp(){
         .catch(()=>setSyncError(ar?"لن تُحفظ هذه الجلسة في حسابك (تعذّر الاتصال).":"This session won't be saved to your account (connection failed)."));
     }
   };
+  // A new focus session always starts from the setup screen (body kind, duration, task), never directly (#32).
+  const openFocusSetup=(state:TimerState)=>{
+    setTimer({...createTimerState(durations.focus*60),completedFocusSessions:state.completedFocusSessions});
+    if(routeRef.current.view!=="focus")go({view:"focus"});
+  };
   const toggleTimer=()=>{
     if(timer.status==="running"){setTimer(pauseTimer(timer));return}
+    // Outside Focus Mode, Space on an idle focus timer opens the setup instead of starting.
+    if(timer.mode==="focus"&&timer.status==="idle"&&routeRef.current.view!=="focus"){enterFocus();return}
     beginFrom(timer);
+  };
+  // "Start focus" after a break / "Skip break": breaks may start right away, focus goes through setup.
+  const skipMode=()=>{
+    const next=nextMode(timer,durations);
+    if(next.mode==="focus"){openFocusSetup(next);return}
+    beginFrom(next);
   };
   const endSession=()=>{
     if(supabase&&timer.sessionId)void cancelFocusSession(supabase,timer.sessionId).catch(()=>undefined);
@@ -284,7 +297,7 @@ export default function EvolvedApp(){
   const exitFocus=()=>go({view:"home"});
   const summaryAction=(action:"again"|"break"|"home")=>{
     setCompletion(null);
-    if(action==="again"){beginFrom({...createTimerState(durations.focus*60),completedFocusSessions:timer.completedFocusSessions+1});return}
+    if(action==="again"){openFocusSetup({...timer,completedFocusSessions:timer.completedFocusSessions+1});return}
     const next=nextMode(timer,durations);
     if(action==="break"){beginFrom(next);return}
     setTimer(next);
@@ -363,7 +376,7 @@ export default function EvolvedApp(){
   };
   if(view==="focus")return <NavContext.Provider value={navCtx}>
     <FocusMode premium={!!account?.premium} shareName={myProfile?.display_name||myProfile?.username||null} lang={lang} timer={timer} time={time} durations={durations} level={shownStats.level} totalXp={shownStats.totalXp} today={today} tasks={tasks} taskId={focusTaskId} onSelectTask={setFocusTaskId}
-      onToggle={toggleTimer} onEnd={endSession} onSkip={()=>beginFrom(nextMode(timer,durations))} onExit={exitFocus} onSetFocusMinutes={setFocusMinutes}
+      onToggle={toggleTimer} onEnd={endSession} onSkip={skipMode} onExit={exitFocus} onSetFocusMinutes={setFocusMinutes}
       completion={completion} onSummaryAction={summaryAction} onCompleteTask={task=>{if(!task.done)toggleTask(task)}}/>
   </NavContext.Provider>;
 
