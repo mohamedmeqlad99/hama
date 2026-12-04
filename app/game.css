@@ -1502,3 +1502,15 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 [dir="rtl"] .flip-closed { transform: rotate(90deg); }
 @media (max-width: 640px) { .task-focus span { display: none; } .task-focus { width: 38px; padding: 0; justify-content: center; } .task-add-due { order: 3; width: 100%; } }
 .quick-add-v2.task-add { height: auto; min-height: 56px; padding-block: 8px; row-gap: 8px; }
+.task-create { display: grid; gap: 12px; margin-bottom: 14px; }
+.task-create .quick-add-v2 { margin: 0; }
+.task-create-opts { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+.tc-opt { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.tc-opt > span { display: inline-flex; align-items: center; gap: 5px; }
+.tc-opt select { height: 32px; padding: 0 10px; border-radius: 10px; color: var(--text); background: var(--surface-strong); border: 1px solid var(--border); font: inherit; }
+.tc-note-toggle { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--surface-strong); border: 1px dashed var(--border-strong); }
+.tc-note-toggle.on { color: var(--text); border-style: solid; }
+.tc-note { width: 100%; padding: 10px 12px; border-radius: 10px; color: var(--text); background: var(--surface-strong); border: 1px solid var(--border); font: inherit; resize: vertical; }
+.star-ic { color: var(--gold); fill: var(--gold); vertical-align: -2px; }
+.te-stepper b { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
+@media (max-width: 640px) { .tc-opt { width: 100%; justify-content: space-between; } }
