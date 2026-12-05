@@ -52,12 +52,13 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
     <button className={`install-app ${className}`} onClick={() => void install()}>
       <Smartphone size={17}/>{ar ? "ثبّت التطبيق مجاناً" : "Install the app — free"}<Download size={15}/>
     </button>
-    {platform === "android" && <button className={`apk-button ${className}`} onClick={() => setApkGuide(true)}>
+    {platform !== "ios" && <button className={`apk-button ${className}`} onClick={() => setApkGuide(true)}>
       <Bot size={17}/>{ar ? "حمّل تطبيق أندرويد" : "Download the Android app"}<span className="apk-size">APK · 1.3 MB</span></button>}
     {apkGuide && <div className="install-veil" onMouseDown={e => { if (e.target === e.currentTarget) setApkGuide(false); }}>
       <div className="install-help apk-guide" role="dialog" aria-modal="true" aria-label={ar ? "تثبيت تطبيق أندرويد" : "Install the Android app"}>
         <button className="install-close" onClick={() => setApkGuide(false)} aria-label={ar ? "إغلاق" : "Close"}><X size={16}/></button>
         <h3>{ar ? "تثبيت هَمّة على أندرويد" : "Installing Hama on Android"}</h3>
+        {platform === "desktop" && <p className="apk-desktop-note"><Smartphone size={15}/>{ar ? "هذا التطبيق لهواتف أندرويد. افتح هذا الرابط من هاتفك:" : "This app is for Android phones. Open this link on your phone:"}<b dir="ltr">hamma.site/hama.apk</b></p>}
         <ol className="apk-steps">
           <li><b>1</b><div><strong>{ar ? "حمّل الملف" : "Download the file"}</strong><small>{ar ? "اضغط زر «تحميل» بالأسفل. سيُحفظ ملف hama.apk." : "Tap “Download” below. The file hama.apk will be saved."}</small></div></li>
           <li><b>2</b><div><strong>{ar ? "افتح الملف" : "Open the file"}</strong><small>{ar ? "من إشعار اكتمال التحميل، أو من تطبيق «الملفات» ← «التنزيلات»." : "From the download-complete notification, or Files → Downloads."}</small></div></li>

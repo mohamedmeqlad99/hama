@@ -1530,3 +1530,5 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .apk-download { width: 100%; margin-top: 14px; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
 @media (max-width: 760px) { .apk-button.welcome-install { width: 100%; } }
 .install-help { max-height: 88vh; overflow-y: auto; }
+.apk-desktop-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 14px !important; padding: 10px 12px; border-radius: 12px; font-size: 13.5px !important; color: #eef1fb !important; background: rgba(52, 211, 153, .12); border: 1px solid rgba(52, 211, 153, .35); }
+.apk-desktop-note b { font-size: 15px; color: #6ee7b7; }
