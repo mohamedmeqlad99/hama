@@ -18,7 +18,8 @@ json.dump(m, open(p, "w"), ensure_ascii=False, indent=2)
 print("version", m["appVersionName"], "code", m["appVersionCode"])
 PY
 export JAVA_HOME="$TOOLS/jdk" ANDROID_HOME="$TOOLS/sdk"
-export BUBBLEWRAP_KEYSTORE_PASSWORD="$(cat "$TOOLS/keystore-password.txt")" BUBBLEWRAP_KEY_PASSWORD="$BUBBLEWRAP_KEYSTORE_PASSWORD"
+BUBBLEWRAP_KEYSTORE_PASSWORD="$(cat "$TOOLS/keystore-password.txt")"
+export BUBBLEWRAP_KEYSTORE_PASSWORD BUBBLEWRAP_KEY_PASSWORD="$BUBBLEWRAP_KEYSTORE_PASSWORD"
 BW="$TOOLS/bw/node_modules/.bin/bubblewrap"
 "$BW" update --skipVersionUpgrade </dev/null
 "$BW" build --skipPwaValidation </dev/null

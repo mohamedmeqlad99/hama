@@ -1532,3 +1532,9 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .install-help { max-height: 88vh; overflow-y: auto; }
 .apk-desktop-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 14px !important; padding: 10px 12px; border-radius: 12px; font-size: 13.5px !important; color: #eef1fb !important; background: rgba(52, 211, 153, .12); border: 1px solid rgba(52, 211, 153, .35); }
 .apk-desktop-note b { font-size: 15px; color: #6ee7b7; }
+.notify-settings h3 { display: flex; align-items: center; gap: 8px; }
+.notify-settings { flex-wrap: wrap; }
+.notify-prefs { display: grid; gap: 10px; width: 100%; padding-top: 6px; }
+.notify-prefs label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); }
+.notify-prefs input { width: 18px; height: 18px; accent-color: var(--gold); }
+.notify-prefs .btn-ghost { width: fit-content; }
