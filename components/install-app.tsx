@@ -8,6 +8,9 @@ import { Language } from "@/lib/i18n";
 // desktop Chrome, Edge), and shows a short how-to elsewhere (iPhone Safari,
 // browsers without a prompt). Hidden when already running as an installed app.
 
+/** The signed Android app (Trusted Web Activity). Replaced in place on each release. */
+export const APK_URL = "/hama.apk";
+
 interface InstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> }
 
 const standalone = () => typeof window !== "undefined" &&
@@ -48,6 +51,8 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
     <button className={`install-app ${className}`} onClick={() => void install()}>
       <Smartphone size={17}/>{ar ? "ثبّت التطبيق مجاناً" : "Install the app — free"}<Download size={15}/>
     </button>
+    {platform === "android" && <a className={`apk-link ${className}`} href={APK_URL} download>
+      <Download size={14}/>{ar ? "أو حمّل تطبيق أندرويد (APK)" : "or download the Android app (APK)"}</a>}
     {help && <div className="install-veil" onMouseDown={e => { if (e.target === e.currentTarget) setHelp(false); }}>
       <div className="install-help" role="dialog" aria-modal="true" aria-label={ar ? "تثبيت التطبيق" : "Install the app"}>
         <button className="install-close" onClick={() => setHelp(false)} aria-label={ar ? "إغلاق" : "Close"}><X size={16}/></button>
