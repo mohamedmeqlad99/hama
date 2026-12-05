@@ -39,7 +39,7 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
     return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
   }, []);
 
-  if (installed || !platform || (platform === "desktop" && !prompt)) return null;
+  if (installed || !platform) return null;
   const install = async () => {
     if (!prompt) { setHelp(true); return; }
     await prompt.prompt();
@@ -71,8 +71,12 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
     {help && <div className="install-veil" onMouseDown={e => { if (e.target === e.currentTarget) setHelp(false); }}>
       <div className="install-help" role="dialog" aria-modal="true" aria-label={ar ? "تثبيت التطبيق" : "Install the app"}>
         <button className="install-close" onClick={() => setHelp(false)} aria-label={ar ? "إغلاق" : "Close"}><X size={16}/></button>
-        <h3>{ar ? "ثبّت هَمّة على هاتفك" : "Install Hama on your phone"}</h3>
-        {platform === "ios" ? <ol>
+        <h3>{platform === "desktop" ? (ar ? "ثبّت هَمّة على جهازك" : "Install Hama on your computer") : (ar ? "ثبّت هَمّة على هاتفك" : "Install Hama on your phone")}</h3>
+        {platform === "desktop" ? <ol>
+          <li><Download size={16}/>{ar ? "Chrome أو Edge: اضغط أيقونة التثبيت في شريط العنوان (يمين الرابط)، أو القائمة ⋮ ← «حفظ ومشاركة» ← «تثبيت الصفحة كتطبيق»." : "Chrome or Edge: click the install icon in the address bar (right of the URL), or menu ⋮ → “Cast, save and share” → “Install page as app”."}</li>
+          <li><Share size={16}/>{ar ? "Safari على ماك: القائمة «ملف» ← «إضافة إلى Dock»." : "Safari on Mac: File menu → “Add to Dock”."}</li>
+          <li><Smartphone size={16}/>{ar ? "Firefox لا يدعم التثبيت — افتح hamma.site في Chrome أو Edge، أو ثبّته على هاتفك." : "Firefox can't install apps — open hamma.site in Chrome or Edge, or install it on your phone."}</li>
+        </ol> : platform === "ios" ? <ol>
           <li><Share size={16}/>{ar ? "اضغط زر المشاركة في Safari (أسفل الشاشة)." : "Tap the Share button in Safari (bottom of the screen)."}</li>
           <li><PlusSquare size={16}/>{ar ? "اختر «إضافة إلى الشاشة الرئيسية»." : "Choose “Add to Home Screen”."}</li>
           <li><Smartphone size={16}/>{ar ? "اضغط «إضافة» — ستجد هَمّة بين تطبيقاتك." : "Tap “Add” — Hama is now on your home screen."}</li>
