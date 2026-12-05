@@ -1514,3 +1514,5 @@ button.fw-today:hover { transform: translateY(-2px); border-color: rgba(255, 230
 .star-ic { color: var(--gold); fill: var(--gold); vertical-align: -2px; }
 .te-stepper b { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
 @media (max-width: 640px) { .tc-opt { width: 100%; justify-content: space-between; } }
+.apk-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 8px; font-size: 13.5px; font-weight: 600; color: #c4b5fd; text-decoration: underline; text-underline-offset: 3px; }
+.apk-link.settings-install { width: 100%; }
