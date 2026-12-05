@@ -732,4 +732,39 @@ select hama_test.ok((select count(*) from galaxy_bodies where user_id = auth.uid
 select hama_test.ok(hama_test.try($$select set_session_galaxy_kind((select id from eb3), 'dyson')$$) <> 'ok', 'new premium kinds need premium');
 reset role;
 
+-- Push notifications --------------------------------------------------------
+insert into private.app_secrets (name, sha256_hex) values ('cron', encode(sha256(convert_to('test-cron-secret', 'UTF8')), 'hex'))
+  on conflict (name) do update set sha256_hex = excluded.sha256_hex;
+set role authenticated;
+select hama_test.as_user(:mallory);
+select save_push_subscription('https://push.example/mallory-1', 'p256dh-key', 'auth-key', 'test');
+select hama_test.ok((select count(*) from push_subscriptions) = 1, 'user can save and read their own push subscription');
+select hama_test.ok(hama_test.try($$select save_push_subscription('http://evil/x', 'a', 'b')$$) = '22023', 'push endpoints must be https');
+select hama_test.ok(hama_test.try($$insert into push_subscriptions (endpoint, user_id, p256dh, auth) values ('https://x/y', auth.uid(), 'a', 'b')$$) <> 'ok', 'subscriptions cannot be written directly');
+select hama_test.ok((my_notification_prefs()->>'reminders')::boolean and (my_notification_prefs()->>'devices')::int = 1, 'reminders on by default');
+select hama_test.as_user(:alice);
+select hama_test.ok((select count(*) from push_subscriptions) = 0, 'other users'' subscriptions are private');
+select hama_test.ok(hama_test.try($$select private.app_secrets$$) <> 'ok', 'the job secret is not readable');
+reset role;
+update user_progress set last_focus_day = (now() at time zone coalesce((select timezone from user_settings where user_id = :mallory), 'UTC'))::date - 1, current_streak = 4 where user_id = :mallory;
+delete from push_reminders_sent;
+set role anon;
+select hama_test.ok(hama_test.try($$select push_due_reminders('wrong')$$) = '42501', 'reminder job needs the secret');
+create temp table due1 as select push_due_reminders('test-cron-secret') r;
+reset role;
+select hama_test.ok((select count(*) from jsonb_array_elements((select r from due1)) e where e->>'kind' = 'streak' and e->>'endpoint' = 'https://push.example/mallory-1') = 1, 'streak-at-risk reminder picked for a user who focused yesterday');
+set role anon;
+create temp table due2 as select push_due_reminders('test-cron-secret') r;
+reset role;
+select hama_test.ok((select jsonb_array_length(r) from due2) = 0, 'at most one reminder per user per day');
+set role authenticated;
+select hama_test.as_user(:mallory);
+select set_notification_prefs('{"reminders": false}');
+select hama_test.ok(not (my_notification_prefs()->>'reminders')::boolean, 'reminders can be turned off');
+reset role;
+set role anon;
+select push_drop_subscription('test-cron-secret', 'https://push.example/mallory-1');
+reset role;
+select hama_test.ok(not exists (select 1 from push_subscriptions where endpoint = 'https://push.example/mallory-1'), 'gone subscriptions are removed by the job');
+
 \echo 'ALL ACCESS-CONTROL TESTS PASSED'

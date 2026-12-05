@@ -15,6 +15,10 @@ import { Avatar, LevelBadge, NavContext, PremiumBadge, Slogan, XpBar } from "@/c
 import { GalaxyPage } from "@/components/galaxy";
 import { WelcomeSlides } from "@/components/welcome-slides";
 import { InstallApp } from "@/components/install-app";
+import { NotificationSettings } from "@/components/notification-settings";
+import { showLocalNotification } from "@/lib/push";
+import { sessionDoneMessage } from "@/lib/push-messages";
+import { kindInfo } from "@/lib/galaxy";
 import { readGalaxyKind } from "@/lib/galaxy";
 import { UpgradePage } from "@/components/upgrade-page";
 import { TaskFocus, TasksPage } from "@/components/tasks-page";
@@ -251,12 +255,14 @@ export default function EvolvedApp(){
       }
       if(!userId||!sessionId){setCompletion({duration,taskId,pending:false,failed:true,result:null});return}
       setCompletion({duration,taskId,pending:true,failed:false,result:null});
+      // Tell the user when the session ends while Hama is in the background.
+      if(document.visibilityState!=="visible")void showLocalNotification(sessionDoneMessage(Math.round(duration/60),kindInfo(readGalaxyKind(Number.MAX_SAFE_INTEGER))[lang],lang)).catch(()=>undefined);
       completeFocusSession(client,sessionId)
         .then(data=>{const result=toResult(data);if(result?.events?.length)markRewardsSeen(userId,Math.max(...result.events.map(e=>Number(e.id)||0)));setCompletion(c=>c&&{...c,pending:false,result});setStatsVersion(v=>v+1);setRewardPulse(v=>v+1)})
         .catch(()=>setCompletion(c=>c&&{...c,pending:false,failed:true}));
     },0);
     return()=>clearTimeout(id);
-  },[timer,authReady,userId,focusTaskId,localSessions]);
+  },[timer,authReady,userId,focusTaskId,localSessions,lang]);
 
   const beginFrom=(state:TimerState)=>{
     const fresh=isFreshFocusStart(state)||(state.mode==="focus"&&state.status==="idle"&&!state.sessionId);
@@ -523,6 +529,7 @@ function Onboarding({lang,userId,onComplete}:{lang:Language;userId:string;onComp
 
 function SettingsView({premium,onUpgrade,signedIn,lang,setLang,theme,setTheme,email,onSignOut,onPrivacy}:{premium?:{until:string|null}|null;onUpgrade?:()=>void;signedIn?:boolean;lang:Language;setLang:(v:Language)=>void;theme:"dark"|"light";setTheme:(v:"dark"|"light")=>void;email?:string;onSignOut?:()=>void;onPrivacy?:()=>void}){const ar=lang=== "ar";return <div className="game-page"><header className="page-hero"><div><p>{ar?"هَمّة":"Hama"}</p><h1>{ar?"الإعدادات":"Settings"}</h1></div></header><div className="settings-stack">
 <InstallApp lang={lang} className="settings-install"/>
+{signedIn&&<NotificationSettings lang={lang}/>}
 {signedIn&&<section className={`glass-panel setting-v2 plan-row ${premium?"is-premium":""}`}><div><h3>{ar?"خطتك":"Your plan"}{premium&&<PremiumBadge lang={lang}/>}</h3><p>{premium?(premium.until?(ar?`مميز حتى ${new Date(premium.until).toLocaleDateString("ar",{day:"numeric",month:"long",year:"numeric"})}`:`Premium until ${new Date(premium.until).toLocaleDateString("en",{day:"numeric",month:"long",year:"numeric"})}`):(ar?"مميز بلا تاريخ انتهاء":"Premium, no end date")):(ar?"مجانية":"Free")}</p></div>{onUpgrade&&<button className={premium?"btn-ghost":"btn-glow"} onClick={onUpgrade}><Crown size={15}/>{premium?(ar?"تجديد":"Renew"):(ar?"ترقية":"Upgrade")}</button>}</section>}
 <section className="glass-panel setting-v2"><div><h3>{ar?"اللغة":"Language"}</h3><p>العربية / English</p></div><div className="seg-tabs small"><button className={lang=== "ar"?"on":""} onClick={()=>setLang("ar")}>العربية</button><button className={lang=== "en"?"on":""} onClick={()=>setLang("en")}>English</button></div></section>
 <section className="glass-panel setting-v2"><div><h3>{ar?"المظهر":"Appearance"}</h3><p>{ar?"داكن أو فاتح":"Dark or light"}</p></div><div className="seg-tabs small"><button className={theme=== "dark"?"on":""} onClick={()=>setTheme("dark")}><Moon size={15}/>{ar?"داكن":"Dark"}</button><button className={theme=== "light"?"on":""} onClick={()=>setTheme("light")}><Sun size={15}/>{ar?"فاتح":"Light"}</button></div></section>
