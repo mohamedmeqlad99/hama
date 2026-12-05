@@ -7,7 +7,7 @@ import { TimerMode, TimerState } from "@/lib/timer";
 import { EnvironmentId, environmentsUnlockedBetween, formatDuration, levelProgress, unlockedEnvironments, ENVIRONMENTS, xpForSession } from "@/lib/progress";
 import { AmbientKind, AmbientPlayer } from "@/lib/ambient";
 import { MAX_FOCUS_MINUTES, MIN_FOCUS_MINUTES, parseMinutes } from "@/lib/focus-input";
-import { Task } from "@/lib/hama-data";
+import { Task, TaskCategory } from "@/lib/hama-data";
 import { AchievementBadge, LevelBadge, Slogan, XpBar } from "@/components/game-ui";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { describeEvent } from "@/components/achievements-page";
@@ -54,11 +54,11 @@ const ARC_PATH = `M ${ARC.cx - ARC.rx} ${ARC.cy} A ${ARC.rx} ${ARC.ry} 0 0 1 ${A
 export interface TodayStats { seconds: number; sessions: number; xp: number; streak: number; week: { name: string; v: number }[] }
 
 export function FocusMode({ lang, timer, time, durations, level, totalXp, today, tasks, taskId, onSelectTask, onToggle, onEnd, onSkip, onExit, onSetFocusMinutes,
-  completion, onSummaryAction, onCompleteTask, shareName = null, premium = false }: {
+  completion, onSummaryAction, onCompleteTask, shareName = null, premium = false, categories = [] }: {
   lang: Language; timer: TimerState; time: string; durations: Record<TimerMode, number>; level: number; totalXp: number; today: TodayStats;
   tasks: Task[]; taskId: string | null; onSelectTask: (id: string | null) => void;
   onToggle: () => void; onEnd: () => void; onSkip: () => void; onExit: () => void; onSetFocusMinutes: (m: number) => void;
-  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void; shareName?: string | null; premium?: boolean;
+  completion: Completion | null; onSummaryAction: (action: "again" | "break" | "home") => void; onCompleteTask: (task: Task) => void; shareName?: string | null; premium?: boolean; categories?: TaskCategory[];
 }) {
   const ar = lang === "ar";
   const unlocked = unlockedEnvironments(level);
@@ -83,6 +83,8 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
   const star = arcPoint(state === "completed" ? 1 : progress);
   const task = tasks.find(t => t.id === taskId) || null;
   const openTasks = tasks.filter(t => !t.done || t.id === taskId);
+  // The task's list (category) is shown next to its name.
+  const withList = (t: Task) => { const c = categories.find(x => x.id === t.categoryId); return c ? `${t.title}  ·  ${c.name}` : t.title; };
   const [mottoIndex] = useState(() => Math.floor(Math.random() * MOTTOS.en.length));
   const motto = MOTTOS[lang][mottoIndex];
   const modeLabel = isFocus ? (ar ? "جلسة تركيز" : "Focus session") : timer.mode === "shortBreak" ? (ar ? "استراحة قصيرة" : "Short break") : (ar ? "استراحة طويلة" : "Long break");
@@ -167,13 +169,13 @@ export function FocusMode({ lang, timer, time, durations, level, totalXp, today,
       <p className="fw-mode"><span className="fw-pulse"/>{modeLabel}{state === "paused" && <b className="fw-paused-tag">{ar ? "متوقف مؤقتاً" : "Paused"}</b>}</p>
       {isFocus && (state === "running" || state === "paused") && <FormingBody kind={galaxyKind} progress={progress} lang={lang} paused={state === "paused"}/>}
       <div className="fw-time" aria-live="off">{time}</div>
-      {isFocus && task && state !== "idle" && <p className="fw-task"><Flame size={14}/>{task.title}</p>}
+      {isFocus && task && state !== "idle" && <p className="fw-task"><Flame size={14}/>{withList(task)}</p>}
       {state === "idle" && isFocus && <Slogan size="sm" lang={lang} showTranslation={false} className="fw-slogan"/>}
       {state === "idle" && isFocus && <div className="fw-setup">
         <label className="fw-task-pick"><span>{ar ? "على ماذا ستعمل؟" : "What will you work on?"}</span>
           <select value={taskId || ""} onChange={e => onSelectTask(e.target.value || null)}>
             <option value="">{ar ? "بدون مهمة محددة" : "No specific task"}</option>
-            {openTasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            {openTasks.map(t => <option key={t.id} value={t.id}>{withList(t)}</option>)}
           </select>
         </label>
         <DurationPicker lang={lang} minutes={durations.focus} onChange={onSetFocusMinutes}/>
