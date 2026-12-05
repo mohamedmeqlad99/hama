@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, PlusSquare, Share, Smartphone, X } from "lucide-react";
+import { Bot, Download, PlusSquare, Share, ShieldCheck, Smartphone, X } from "lucide-react";
 import { Language } from "@/lib/i18n";
 
 // "Install app": uses the browser's install prompt where available (Android /
@@ -22,6 +22,7 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
   const [installed, setInstalled] = useState(false);
   const [platform, setPlatform] = useState<"ios" | "android" | "desktop" | null>(null);
   const [help, setHelp] = useState(false);
+  const [apkGuide, setApkGuide] = useState(false);
 
   useEffect(() => {
     const ua = navigator.userAgent;
@@ -51,8 +52,22 @@ export function InstallApp({ lang, className = "" }: { lang: Language; className
     <button className={`install-app ${className}`} onClick={() => void install()}>
       <Smartphone size={17}/>{ar ? "ثبّت التطبيق مجاناً" : "Install the app — free"}<Download size={15}/>
     </button>
-    {platform === "android" && <a className={`apk-link ${className}`} href={APK_URL} download>
-      <Download size={14}/>{ar ? "أو حمّل تطبيق أندرويد (APK)" : "or download the Android app (APK)"}</a>}
+    {platform === "android" && <button className={`apk-button ${className}`} onClick={() => setApkGuide(true)}>
+      <Bot size={17}/>{ar ? "حمّل تطبيق أندرويد" : "Download the Android app"}<span className="apk-size">APK · 1.3 MB</span></button>}
+    {apkGuide && <div className="install-veil" onMouseDown={e => { if (e.target === e.currentTarget) setApkGuide(false); }}>
+      <div className="install-help apk-guide" role="dialog" aria-modal="true" aria-label={ar ? "تثبيت تطبيق أندرويد" : "Install the Android app"}>
+        <button className="install-close" onClick={() => setApkGuide(false)} aria-label={ar ? "إغلاق" : "Close"}><X size={16}/></button>
+        <h3>{ar ? "تثبيت هَمّة على أندرويد" : "Installing Hama on Android"}</h3>
+        <ol className="apk-steps">
+          <li><b>1</b><div><strong>{ar ? "حمّل الملف" : "Download the file"}</strong><small>{ar ? "اضغط زر «تحميل» بالأسفل. سيُحفظ ملف hama.apk." : "Tap “Download” below. The file hama.apk will be saved."}</small></div></li>
+          <li><b>2</b><div><strong>{ar ? "افتح الملف" : "Open the file"}</strong><small>{ar ? "من إشعار اكتمال التحميل، أو من تطبيق «الملفات» ← «التنزيلات»." : "From the download-complete notification, or Files → Downloads."}</small></div></li>
+          <li><b>3</b><div><strong>{ar ? "اسمح بالتثبيت" : "Allow installing"}</strong><small>{ar ? "إذا ظهرت رسالة «لأسباب أمنية…»، اضغط «الإعدادات» وفعّل «السماح من هذا المصدر»، ثم ارجع. هذا طبيعي لأي تطبيق خارج متجر Play." : "If you see “For your security…”, tap Settings, turn on “Allow from this source”, then go back. This is normal for apps outside the Play Store."}</small></div></li>
+          <li><b>4</b><div><strong>{ar ? "ثبّت وافتح" : "Install and open"}</strong><small>{ar ? "اضغط «تثبيت» ثم «فتح». ستجد هَمّة بين تطبيقاتك." : "Tap Install, then Open. Hama is now with your apps."}</small></div></li>
+        </ol>
+        <p className="apk-note"><ShieldCheck size={14}/>{ar ? "التطبيق موقّع ورسمي من hamma.site، ويتحدّث تلقائياً مع الموقع." : "Official, signed app from hamma.site — it updates automatically with the website."}</p>
+        <a className="btn-glow apk-download" href={APK_URL} download onClick={() => setTimeout(() => setApkGuide(false), 1500)}><Download size={16}/>{ar ? "تحميل التطبيق" : "Download"}</a>
+      </div>
+    </div>}
     {help && <div className="install-veil" onMouseDown={e => { if (e.target === e.currentTarget) setHelp(false); }}>
       <div className="install-help" role="dialog" aria-modal="true" aria-label={ar ? "تثبيت التطبيق" : "Install the app"}>
         <button className="install-close" onClick={() => setHelp(false)} aria-label={ar ? "إغلاق" : "Close"}><X size={16}/></button>
